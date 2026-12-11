@@ -6,11 +6,23 @@
 
 ## 快速开始
 
+环境要求：**JDK 17+** 与 **Maven 3.6+**（仓库不含预构建 jar，也无 mvnw）；只用 H2 模式时无需 Node 与 MySQL。
+
 ```bash
-# 需要 JDK 17+；首次启动自动建表并播种演示数据（约 1 秒）
-java -jar backend/target/edumate-server.jar
-# 浏览器打开 http://localhost:8080
+# 1. 构建（首次会下载依赖，需联网；前端已构建好放在 src/main/resources/static，无需 npm）
+cd backend
+mvn -DskipTests package
+
+# 2. 启动 H2 版：默认 8080，首次自动建表并播种演示数据（约 1 秒）
+java -jar target/edumate-server.jar
+
+# 3. 浏览器打开 http://localhost:8080
 ```
+
+启动成功的标志：控制台横幅打印 `访问地址：http://localhost:8080`、`数据来源：H2 文件库`，以及 `演示数据初始化完成 ... answers=18000`；也可访问 `http://localhost:8080/api/health` 确认 `status UP, db READY`。
+
+> 用 VS Code 打开的可以直接按 `F5`（配置见 `.vscode/launch.json`；Java 扩展会自动编译到 `target/classes`，改完代码重启即可，无需手动打包）。
+> 只想快速自测接口：`node .tools/smoke.mjs http://localhost:8080`（35 项冒烟，需 Node 18+）。
 
 | 角色 | 账号 | 密码 |
 |---|---|---|
@@ -28,7 +40,7 @@ java -jar backend/target/edumate-server.jar
 
 | 模式 | 启动命令 | 数据位置 | 适用场景 |
 |---|---|---|---|
-| H2（默认） | `java -jar backend/target/edumate-server.jar` | `./data/edumate.mv.db` 单文件 | 便携演示、离线、零安装 |
+| H2（默认） | `java -jar backend/target/edumate-server.jar`（仓库根目录执行） | `./data/edumate.mv.db` 单文件 | 便携演示、离线、零安装 |
 | MySQL 8+ | `powershell -ExecutionPolicy Bypass -File scripts/start-mysql.ps1` | MySQL 的 `edumate` 库 | 正式运行、答辩演示"真实数据库" |
 
 MySQL 模式说明：
