@@ -1,0 +1,53 @@
+# ========== Java / Maven ==========
+backend/target/
+*.class
+*.jar
+!backend/src/main/resources/**/*.jar
+
+# ========== Node / 前端 ==========
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ========== 运行时数据与日志（含 H2 库文件）==========
+data/
+*.log
+*.log.gz
+*.mv.db
+*.trace.db
+*.lock.db
+
+# ========== 本地工具链（Maven 发行版 / 离线仓库 / 下载缓存，体积大且可重装）==========
+.tools/apache-maven-3.9.9/
+.tools/m2/
+.tools/maven.zip
+.tools/dl.js
+
+# 一次性诊断/补丁脚本（与本机产物哈希绑定，不入库）
+.tools/DbQuery.java
+.tools/FileProbe.java
+.tools/patch_login_assets.cjs
+.tools/bust_login_asset.cjs
+
+# ========== 沙箱与临时产物 ==========
+.run/
+.smoke/
+.smoke/profile/
+
+# ========== IDE / 操作系统 ==========
+.idea/
+*.iml
+*.swp
+.vs/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ========== 环境变量与密钥 ==========
+.env
+.env.*
+!.env.example
+*.pem
+**/application-local.yml

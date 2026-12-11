@@ -1,0 +1,83 @@
+
+.model-tabs[data-v-6d9324c8] .el-tabs__header {
+  margin-bottom: 14px;
+}
+.card-toolbar[data-v-6d9324c8] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.toolbar-left[data-v-6d9324c8] {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.version-cell[data-v-6d9324c8] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.version-cell__name[data-v-6d9324c8] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.model-cell[data-v-6d9324c8] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+.mono[data-v-6d9324c8] {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11.5px;
+}
+.kb-title[data-v-6d9324c8] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.clamp-2[data-v-6d9324c8] {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.6;
+}
+.guide-card[data-v-6d9324c8] {
+  margin-top: 14px;
+  padding: 15px 18px;
+}
+.guide-card__head[data-v-6d9324c8] {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 9px;
+}
+.guide-card__icon[data-v-6d9324c8] {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--brand);
+  background: var(--brand-soft);
+  flex: none;
+}
+.guide-list[data-v-6d9324c8] {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.assumption-note[data-v-6d9324c8] {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--muted-2);
+}

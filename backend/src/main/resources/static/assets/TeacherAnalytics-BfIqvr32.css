@@ -1,0 +1,52 @@
+
+.compare-card[data-v-66698ea4] {
+  padding: 0;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.compare-card__head[data-v-66698ea4] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.class-cell[data-v-66698ea4] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.class-cell__name[data-v-66698ea4] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.mono[data-v-66698ea4] {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.is-warning[data-v-66698ea4] {
+  color: var(--warning);
+  font-weight: 600;
+}
+.detail-grid[data-v-66698ea4] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.chart-card[data-v-66698ea4] {
+  padding: 16px 17px;
+}
+.chart-card__head[data-v-66698ea4],
+.trend-card__head[data-v-66698ea4] {
+  margin-bottom: 6px;
+}
+.trend-card[data-v-66698ea4] {
+  padding: 16px 17px;
+}
+@media (max-width: 1024px) {
+.detail-grid[data-v-66698ea4] {
+    grid-template-columns: 1fr;
+}
+}

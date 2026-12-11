@@ -1,0 +1,182 @@
+
+.data-grid[data-v-164e7df9] {
+  display: grid;
+  grid-template-columns: minmax(340px, 1fr) minmax(340px, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.data-grid--main[data-v-164e7df9] {
+  grid-template-columns: minmax(360px, 0.9fr) minmax(380px, 1.1fr);
+  align-items: start;
+}
+.score-card[data-v-164e7df9],
+.export-card[data-v-164e7df9],
+.dimension-card[data-v-164e7df9],
+.issues-card[data-v-164e7df9] {
+  padding: 17px 19px;
+}
+.score-card__head[data-v-164e7df9],
+.export-card__head[data-v-164e7df9],
+.dimension-card__head[data-v-164e7df9],
+.issues-card__head[data-v-164e7df9],
+.etl-card__head[data-v-164e7df9] {
+  margin-bottom: 12px;
+}
+.score-card__body[data-v-164e7df9] {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.score-card__value[data-v-164e7df9] {
+  display: block;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.score-card__label[data-v-164e7df9] {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.score-card__meta[data-v-164e7df9] {
+  flex: 1;
+  display: grid;
+  gap: 9px;
+}
+.score-meta-row[data-v-164e7df9] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+}
+.score-meta-row strong[data-v-164e7df9] {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.score-meta-row strong.is-danger[data-v-164e7df9] {
+  color: var(--danger);
+}
+.score-card__alert[data-v-164e7df9] {
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.export-list[data-v-164e7df9] {
+  display: grid;
+  gap: 9px;
+}
+.export-item[data-v-164e7df9] {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fdfefe;
+}
+.export-item__icon[data-v-164e7df9] {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+}
+.export-item__body[data-v-164e7df9] {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.export-item__body strong[data-v-164e7df9] {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.export-item__body small[data-v-164e7df9] {
+  font-size: 11px;
+  color: var(--muted);
+}
+.dimension-list[data-v-164e7df9] {
+  display: grid;
+  gap: 14px;
+}
+.dimension-item__top[data-v-164e7df9] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.dimension-item__name[data-v-164e7df9] {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.dimension-item__score[data-v-164e7df9] {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dimension-item__score em[data-v-164e7df9] {
+  font-size: 10px;
+  font-style: normal;
+  color: var(--muted);
+  margin-left: 1px;
+}
+.dimension-item__desc[data-v-164e7df9] {
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.issue-list[data-v-164e7df9] {
+  display: grid;
+  gap: 9px;
+  max-height: 330px;
+  overflow: auto;
+}
+.issue-item[data-v-164e7df9] {
+  display: flex;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+.issue-item__tag[data-v-164e7df9] {
+  flex: none;
+  margin-top: 1px;
+}
+.issue-item__message[data-v-164e7df9] {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink);
+  line-height: 1.55;
+}
+.issue-item__meta[data-v-164e7df9] {
+  margin: 4px 0 0;
+  display: flex;
+  gap: 12px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.etl-card[data-v-164e7df9] {
+  padding: 0;
+  overflow: hidden;
+}
+.etl-card__head[data-v-164e7df9] {
+  padding: 15px 16px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 1100px) {
+.data-grid[data-v-164e7df9],
+  .data-grid--main[data-v-164e7df9] {
+    grid-template-columns: 1fr;
+}
+.score-card__body[data-v-164e7df9] {
+    flex-wrap: wrap;
+}
+}

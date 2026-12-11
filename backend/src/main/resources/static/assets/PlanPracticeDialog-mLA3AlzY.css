@@ -1,0 +1,98 @@
+
+.plan-dialog[data-v-256a7a08] {
+  min-height: 120px;
+}
+.plan-dialog__meta[data-v-256a7a08] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--line);
+}
+.plan-dialog__reason[data-v-256a7a08] {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-left: 2px;
+}
+.plan-dialog__list[data-v-256a7a08] {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.plan-dialog__item[data-v-256a7a08] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.plan-dialog__item[data-v-256a7a08]:hover {
+  border-color: #c9d9f7;
+  background: #f8fbff;
+}
+.plan-dialog__item.is-active[data-v-256a7a08] {
+  border-color: var(--brand);
+  background: var(--brand-50);
+  box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.08);
+}
+.plan-dialog__idx[data-v-256a7a08] {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  background: #f2f5fa;
+  font-variant-numeric: tabular-nums;
+}
+.plan-dialog__item.is-active .plan-dialog__idx[data-v-256a7a08] {
+  color: #fff;
+  background: var(--brand);
+}
+.plan-dialog__body[data-v-256a7a08] {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.plan-dialog__title[data-v-256a7a08] {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-dialog__sub[data-v-256a7a08] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.plan-dialog__sub i[data-v-256a7a08] {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #c3ccdd;
+}
+.plan-dialog__check[data-v-256a7a08] {
+  color: var(--brand);
+  font-size: 17px;
+}
+.plan-dialog__footer[data-v-256a7a08] {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

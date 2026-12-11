@@ -1,0 +1,115 @@
+
+.stat-card[data-v-b7008438] {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.stat-card[data-v-b7008438]::after {
+  content: '';
+  position: absolute;
+  top: -40px;
+  right: -30px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: var(--tone-soft);
+  opacity: 0.65;
+}
+.stat-card[data-v-b7008438]:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+.stat-card__icon[data-v-b7008438] {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--tone);
+  background: var(--tone-soft);
+  position: relative;
+  z-index: 1;
+}
+.stat-card__body[data-v-b7008438] {
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+.stat-card__label[data-v-b7008438] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.stat-card__hint[data-v-b7008438] {
+  color: var(--muted-2);
+  font-size: 13px;
+  cursor: help;
+}
+.stat-card__value[data-v-b7008438] {
+  margin-top: 4px;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.stat-card__suffix[data-v-b7008438] {
+  margin-left: 3px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-2);
+}
+.stat-card__sub[data-v-b7008438] {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat-card--brand[data-v-b7008438] {
+  --tone: #2f6feb;
+  --tone-soft: #eaf1ff;
+}
+.stat-card--success[data-v-b7008438] {
+  --tone: #12b76a;
+  --tone-soft: #e8f8f0;
+}
+.stat-card--warning[data-v-b7008438] {
+  --tone: #f79009;
+  --tone-soft: #fff4e5;
+}
+.stat-card--danger[data-v-b7008438] {
+  --tone: #f04438;
+  --tone-soft: #feeceb;
+}
+.stat-card--purple[data-v-b7008438] {
+  --tone: #7a5af8;
+  --tone-soft: #f1edff;
+}
+.stat-card--info[data-v-b7008438] {
+  --tone: #667085;
+  --tone-soft: #f2f4f8;
+}
+@media (max-width: 768px) {
+.stat-card[data-v-b7008438] {
+    padding: 16px;
+}
+.stat-card__value[data-v-b7008438] {
+    font-size: 23px;
+}
+}

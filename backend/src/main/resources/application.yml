@@ -1,0 +1,68 @@
+server:
+  port: ${SERVER_PORT:8080}
+  compression:
+    enabled: true
+  servlet:
+    session:
+      timeout: 30m
+
+spring:
+  application:
+    name: edumate-server
+  datasource:
+    url: jdbc:h2:file:${APP_DATA_DIR:./data}/edumate;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+      continue-on-error: false
+  h2:
+    console:
+      enabled: ${H2_CONSOLE:false}
+  jackson:
+    date-format: "yyyy-MM-dd HH:mm:ss"
+    time-zone: Asia/Shanghai
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 200MB
+  mvc:
+    throw-exception-if-no-handler-found: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:EduMate-2026-Dev-Secret-Key-Change-In-Production-0123456789}
+    ttl-hours: 12
+  llm:
+    enabled: ${LLM_ENABLED:true}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    api-key: ${DEEPSEEK_API_KEY:}
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+    timeout-seconds: 120
+    connect-timeout-seconds: 10
+  recommend:
+    daily-hour: 3
+    alpha: 0.3
+    recent-n: 5
+    mastery-threshold: 0.6
+  etl:
+    schedule-cron: "0 30 2 * * *"
+  data-dir: ${APP_DATA_DIR:./data}
+
+logging:
+  level:
+    root: INFO
+    com.xuelian.edumate: INFO
+  # 控制台/文件统一用 UTF-8 写出；Windows 控制台若为 936 代码页需先 chcp 65001，
+  # 或设置环境变量 CONSOLE_CHARSET=GBK 让控制台日志改按 GBK 输出。
+  charset:
+    console: ${CONSOLE_CHARSET:UTF-8}
+    file: UTF-8
+  file:
+    name: ${APP_DATA_DIR:./data}/logs/edumate.log

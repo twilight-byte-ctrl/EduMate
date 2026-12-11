@@ -1,0 +1,200 @@
+
+.picker-toolbar[data-v-1ea86fcb] {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.picker-toolbar__search[data-v-1ea86fcb] {
+  flex: 1;
+}
+.picker-toolbar__type[data-v-1ea86fcb] {
+  width: 132px;
+}
+.picker-list[data-v-1ea86fcb] {
+  min-height: 280px;
+  max-height: 46vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 2px;
+}
+.picker-item[data-v-1ea86fcb] {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.picker-item[data-v-1ea86fcb]:hover {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+.picker-item--disabled[data-v-1ea86fcb] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.picker-item__body[data-v-1ea86fcb] {
+  flex: 1;
+  min-width: 0;
+}
+.picker-item__stem[data-v-1ea86fcb] {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.picker-item__meta[data-v-1ea86fcb] {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.picker-item__excluded[data-v-1ea86fcb] {
+  font-size: 11px;
+  color: var(--warning);
+}
+.picker-footer[data-v-1ea86fcb] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pending-alert[data-v-f503ac39] {
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+}
+.assign-tabs[data-v-f503ac39] .el-tabs__header {
+  margin-bottom: 14px;
+}
+.layout-two[data-v-f503ac39] {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(360px, 1.1fr);
+  gap: 14px;
+  align-items: start;
+}
+.form-card[data-v-f503ac39] {
+  padding: 18px 20px 14px;
+}
+.section-title[data-v-f503ac39] {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 14px;
+}
+.form-row[data-v-f503ac39] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.full[data-v-f503ac39] {
+  width: 100%;
+}
+.assign-form[data-v-f503ac39] .el-form-item {
+  margin-bottom: 15px;
+}
+.exercises-head[data-v-f503ac39] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.selected-list[data-v-f503ac39] {
+  display: grid;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.selected-item[data-v-f503ac39] {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+.selected-item__index[data-v-f503ac39] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand);
+}
+.selected-item__body[data-v-f503ac39] {
+  flex: 1;
+  min-width: 0;
+}
+.selected-item__stem[data-v-f503ac39] {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.selected-item__meta[data-v-f503ac39] {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+}
+.form-actions[data-v-f503ac39] {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.table-card[data-v-f503ac39] {
+  padding: 0;
+  overflow: hidden;
+}
+.draft-title[data-v-f503ac39] {
+  font-weight: 600;
+  color: var(--ink);
+}
+.draft-exercises[data-v-f503ac39] {
+  margin-top: 12px;
+  display: grid;
+  gap: 7px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.draft-exercise[data-v-f503ac39] {
+  display: flex;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.draft-exercise__index[data-v-f503ac39] {
+  flex: none;
+  color: var(--brand);
+  font-weight: 700;
+}
+@media (max-width: 1024px) {
+.layout-two[data-v-f503ac39] {
+    grid-template-columns: 1fr;
+}
+}
+@media (max-width: 640px) {
+.form-row[data-v-f503ac39] {
+    grid-template-columns: 1fr;
+}
+}

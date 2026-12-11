@@ -1,0 +1,36 @@
+{
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.compile.nullAnalysis.mode": "automatic",
+  "java.jdt.ls.java.home": "D:\\jdk",
+  "java.configuration.runtimes": [
+    { "name": "JavaSE-17", "path": "D:\\jdk", "default": true }
+  ],
+  "java.configuration.maven.userSettings": "${workspaceFolder}/.tools/settings.xml",
+  "java.configuration.maven.globalSettings": "${workspaceFolder}/.tools/settings.xml",
+  "maven.executable.path": "${workspaceFolder}/.tools/apache-maven-3.9.9/bin/mvn.cmd",
+  "maven.settingsFile": "${workspaceFolder}/.tools/settings.xml",
+  "spring-boot.ls.java.home": "D:\\jdk",
+  "files.encoding": "utf8",
+  "files.autoGuessEncoding": false,
+  "files.exclude": {
+    "**/target": true,
+    "**/node_modules": true,
+    "**/.run": true,
+    ".tools/m2": true
+  },
+  "search.exclude": {
+    "**/target": true,
+    "**/node_modules": true,
+    "**/dist": true,
+    ".tools/m2": true
+  },
+  "terminal.integrated.env.windows": {
+    "JAVA_HOME": "D:\\jdk",
+    "APP_DATA_DIR": "${workspaceFolder}\\data"
+  },
+  "java.configuration.detectJdksAtStart": true,
+  "[java]": { "editor.tabSize": 4, "editor.insertSpaces": true },
+  "[vue]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" }
+}

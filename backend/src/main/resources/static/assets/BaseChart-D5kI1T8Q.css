@@ -1,0 +1,28 @@
+
+.base-chart[data-v-767136d8] {
+  position: relative;
+  width: 100%;
+}
+.base-chart__canvas[data-v-767136d8] {
+  width: 100%;
+  height: 100%;
+}
+.base-chart__empty[data-v-767136d8] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), #fff);
+  border-radius: 12px;
+}
+.base-chart__empty-icon[data-v-767136d8] {
+  font-size: 28px;
+  opacity: 0.75;
+}
+.base-chart__empty p[data-v-767136d8] {
+  font-size: 13px;
+}

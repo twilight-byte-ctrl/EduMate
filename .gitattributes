@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+# Windows 脚本必须保持 CRLF，否则 cmd.exe 解析 label/goto 可能异常
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.xlsx binary
+*.docx binary
+*.pptx binary
+*.pdf binary

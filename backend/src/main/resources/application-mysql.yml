@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/edumate?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    username: ${SPRING_DATASOURCE_USERNAME:edumate}
+    password: ${SPRING_DATASOURCE_PASSWORD:edumate}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  sql:
+    init:
+      mode: never          # 生产环境使用 sql/edumate_mysql.sql 手工建表
+  h2:
+    console:
+      enabled: false
+
+app:
+  demo:
+    seed-on-start: ${APP_DEMO_SEED_ON_START:false}
+  etl:
+    schedule-cron: ${APP_ETL_CRON:0 30 2 * * *}
+
+logging:
+  level:
+    com.xuelian.edumate: INFO

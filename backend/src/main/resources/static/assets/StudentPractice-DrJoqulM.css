@@ -1,0 +1,108 @@
+
+.filter-card[data-v-49d19621] {
+  margin-bottom: 16px;
+}
+.filters__spacer[data-v-49d19621] {
+  flex: 1;
+}
+.exercise-list[data-v-49d19621] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-height: 180px;
+}
+.exercise-card[data-v-49d19621] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.exercise-card[data-v-49d19621]:hover {
+  transform: translateY(-2px);
+  border-color: #cddcf8;
+  box-shadow: 0 14px 30px -22px rgba(27, 49, 89, 0.55);
+}
+.exercise-card--answered[data-v-49d19621] {
+  background: linear-gradient(180deg, #fbfefc, #fff);
+}
+.exercise-card__head[data-v-49d19621] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.exercise-card__done[data-v-49d19621] {
+  margin-left: auto;
+}
+.exercise-card__title[data-v-49d19621] {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.exercise-card__stem[data-v-49d19621] {
+  flex: 1;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 42px;
+}
+.exercise-card__foot[data-v-49d19621] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px dashed #eef2f8;
+}
+.exercise-card__id[data-v-49d19621] {
+  font-size: 10.5px;
+  color: #b0b9c8;
+  font-family: 'SFMono-Regular', Consolas, monospace;
+}
+.exercise-card__go[data-v-49d19621] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--brand);
+  opacity: 0.85;
+}
+.exercise-card:hover .exercise-card__go[data-v-49d19621] {
+  opacity: 1;
+}
+.pagination-bar[data-v-49d19621] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 12px 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+@media (max-width: 1024px) {
+.exercise-list[data-v-49d19621] {
+    grid-template-columns: minmax(0, 1fr);
+}
+}
+@media (max-width: 640px) {
+.pagination-bar[data-v-49d19621] {
+    flex-direction: column;
+    align-items: flex-start;
+}
+}

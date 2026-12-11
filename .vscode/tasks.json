@@ -1,0 +1,72 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "后端：编译",
+      "type": "shell",
+      "command": "${workspaceFolder}/.tools/apache-maven-3.9.9/bin/mvn.cmd",
+      "args": ["-B", "-s", ".tools/settings.xml", "-f", "backend/pom.xml", "-DskipTests", "compile"],
+      "options": { "cwd": "${workspaceFolder}", "env": { "JAVA_HOME": "D:\\jdk" } },
+      "problemMatcher": "$java",
+      "group": "build"
+    },
+    {
+      "label": "后端：单元测试",
+      "type": "shell",
+      "command": "${workspaceFolder}/.tools/apache-maven-3.9.9/bin/mvn.cmd",
+      "args": ["-B", "-s", ".tools/settings.xml", "-f", "backend/pom.xml", "test"],
+      "options": { "cwd": "${workspaceFolder}", "env": { "JAVA_HOME": "D:\\jdk" } },
+      "problemMatcher": "$java",
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "后端：打包 jar（含内嵌前端）",
+      "type": "shell",
+      "command": "${workspaceFolder}/.tools/apache-maven-3.9.9/bin/mvn.cmd",
+      "args": ["-B", "-s", ".tools/settings.xml", "-f", "backend/pom.xml", "-DskipTests", "package"],
+      "options": { "cwd": "${workspaceFolder}", "env": { "JAVA_HOME": "D:\\jdk" } },
+      "problemMatcher": "$java",
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "前端：安装依赖",
+      "type": "shell",
+      "command": "npm",
+      "args": ["install"],
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "problemMatcher": []
+    },
+    {
+      "label": "前端：开发服务器（5173）",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "dev"],
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "前端：构建并同步到后端静态目录",
+      "type": "shell",
+      "command": "npm run build; if ($?) { Remove-Item -Recurse -Force ../backend/src/main/resources/static/*; Copy-Item -Recurse -Force dist/* ../backend/src/main/resources/static/; Write-Host '已同步到 backend/src/main/resources/static' }",
+      "options": { "cwd": "${workspaceFolder}/frontend", "shell": { "executable": "pwsh", "args": ["-NoProfile", "-Command"] } },
+      "problemMatcher": []
+    },
+    {
+      "label": "测试：接口冒烟",
+      "type": "shell",
+      "command": "node",
+      "args": [".tools/smoke.mjs", "http://127.0.0.1:8080"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "运行：直接启动 jar",
+      "type": "shell",
+      "command": "java",
+      "args": ["-jar", "backend/target/edumate-server.jar"],
+      "options": { "cwd": "${workspaceFolder}", "env": { "APP_DATA_DIR": "${workspaceFolder}/data" } },
+      "problemMatcher": []
+    }
+  ]
+}

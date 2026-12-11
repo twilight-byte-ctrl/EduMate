@@ -1,0 +1,91 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "后端：启动 EduMate（8080）",
+      "request": "launch",
+      "mainClass": "com.xuelian.edumate.EduMateApplication",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "vmArgs": "-Dfile.encoding=UTF-8",
+      "env": {
+        "APP_DATA_DIR": "${workspaceFolder}/data",
+        "JAVA_TOOL_OPTIONS": "-Dfile.encoding=UTF-8",
+        "CONSOLE_CHARSET": "GBK"
+      }
+    },
+    {
+      "type": "java",
+      "name": "后端：启动 EduMate（18080 + 独立数据目录）",
+      "request": "launch",
+      "mainClass": "com.xuelian.edumate.EduMateApplication",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "args": "--server.port=18080",
+      "vmArgs": "-Dfile.encoding=UTF-8",
+      "env": {
+        "APP_DATA_DIR": "${workspaceFolder}/.run/data-vscode",
+        "CONSOLE_CHARSET": "GBK"
+      }
+    },
+    {
+      "type": "java",
+      "name": "后端：以 MySQL 启动（8081）",
+      "request": "launch",
+      "mainClass": "com.xuelian.edumate.EduMateApplication",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "args": [
+        "--spring.profiles.active=mysql",
+        "--server.port=8081"
+      ],
+      "env": {
+        "APP_DATA_DIR": "${workspaceFolder}/data",
+        "SPRING_DATASOURCE_URL": "jdbc:mysql://127.0.0.1:3306/edumate?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false",
+        "SPRING_DATASOURCE_USERNAME": "edumate",
+        "SPRING_DATASOURCE_PASSWORD": "edumate",
+        "APP_DEMO_SEED_ON_START": "false",
+        "CONSOLE_CHARSET": "GBK"
+      }
+    },
+    {
+      "type": "chrome",
+      "name": "前端：调试 5173（需先 npm run dev）",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend/src"
+    },
+    {
+      "type": "node",
+      "name": "测试：接口冒烟（需要后端已启动）",
+      "request": "launch",
+      "program": "${workspaceFolder}/.tools/smoke.mjs",
+      "args": [
+        "http://127.0.0.1:8080"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
+    },
+    {
+      "type": "chrome",
+      "name": "浏览器：打开 MySQL 版（8081）",
+      "request": "launch",
+      "url": "http://localhost:8081",
+      "webRoot": "/frontend/src"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "全栈：后端 8080 + 前端调试",
+      "configurations": [
+        "后端：启动 EduMate（8080）",
+        "前端：调试 5173（需先 npm run dev）"
+      ],
+      "stopAll": true
+    }
+  ]
+}

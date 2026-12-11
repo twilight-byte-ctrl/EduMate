@@ -1,0 +1,110 @@
+
+.filters[data-v-c60b56b3] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.table-card[data-v-c60b56b3] {
+  padding: 0;
+  overflow: hidden;
+}
+.table-card__head[data-v-c60b56b3] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.table-card__footer[data-v-c60b56b3] {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.user-cell[data-v-c60b56b3] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.user-cell__avatar[data-v-c60b56b3] {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  flex: none;
+}
+.user-cell__meta[data-v-c60b56b3] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.user-cell__meta strong[data-v-c60b56b3] {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.user-cell__meta small[data-v-c60b56b3] {
+  font-size: 10.5px;
+}
+.clamp-1[data-v-c60b56b3] {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.audit-detail[data-v-c60b56b3] {
+  padding: 4px 18px 10px 48px;
+}
+.audit-detail__grid[data-v-c60b56b3] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.audit-detail__item[data-v-c60b56b3] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+}
+.audit-detail__item strong[data-v-c60b56b3] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.audit-detail__payload[data-v-c60b56b3] {
+  margin: 0;
+  padding: 10px 12px;
+  background: #f7f9fc;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #44506a;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.audit-detail__empty[data-v-c60b56b3] {
+  margin: 0;
+  font-size: 11.5px;
+}
+.ellipsis[data-v-c60b56b3] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1024px) {
+.audit-detail__grid[data-v-c60b56b3] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+}
