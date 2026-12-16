@@ -52,7 +52,7 @@ src/
 | 教师 | `/teacher/prep` | AI 备课：生成、编辑大纲与题目、草稿箱、发布 |
 | 教师 | `/teacher/exercises` | 题库管理：筛选、新建/编辑、上下架、删除 |
 | 教师 | `/teacher/assignments` | 作业管理（契约未定义，页面已标注待联调） |
-| 教师 | `/teacher/analytics` | 班级对比分析（基于 dashboard 接口） |
+| 教师 | `/teacher/analytics` | 班级对比：跨班指标横向对比、跨班薄弱知识点（点击跳到最弱班的看板并筛选该知识点） |
 | 管理 | `/admin` | 总览：核心指标、数据质量、最近动态 |
 | 管理 | `/admin/users` | 用户管理：筛选、增改、重置密码 |
 | 管理 | `/admin/courses` | 课程与班级管理 |

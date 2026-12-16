@@ -1,35 +1,34 @@
 <template>
   <div class="page practice">
-    <PageHeader title="练习中心" subtitle="按知识点与难度筛选题目，提交后即时判分并给出解析">
+    <PageHeader title="练习中心" subtitle="按课程、知识点与难度筛选题目，提交后即时判分并给出解析">
       <template #tag>
+        <el-tag v-if="course?.courseName" type="success" effect="plain" round>{{ course.courseName }}</el-tag>
         <el-tag effect="plain" round>{{ filtered.length }} 道可选题目</el-tag>
       </template>
-      <el-button @click="openRandom" :disabled="!filtered.length">
-        <el-icon><Shuffle /></el-icon>
+      <el-button type="primary" @click="openRandom" :disabled="!filtered.length">
+        <el-icon><RefreshRight /></el-icon>
         随机一题
       </el-button>
     </PageHeader>
 
-    <section class="card card--pad filter-card">
-      <div class="filters">
-        <el-select v-model="filters.kpId" placeholder="全部知识点" clearable filterable style="width: 190px" @change="fetchList">
-          <el-option v-for="kp in knowledgePoints" :key="kp.id" :label="kp.name" :value="kp.id" />
-        </el-select>
-        <el-select v-model="filters.difficulty" placeholder="全部难度" clearable style="width: 132px" @change="fetchList">
-          <el-option label="简单" value="EASY" />
-          <el-option label="中等" value="MEDIUM" />
-          <el-option label="困难" value="HARD" />
-        </el-select>
-        <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 132px">
-          <el-option label="未作答" value="new" />
-          <el-option label="已作答" value="done" />
-        </el-select>
-        <el-input v-model="keyword" placeholder="搜索题干关键词" clearable style="width: 220px">
-          <template #prefix><el-icon><Search /></el-icon></template>
-        </el-input>
-        <div class="filters__spacer"></div>
-        <el-button @click="resetFilters">重置</el-button>
-      </div>
+    <section class="card filters">
+      <el-select v-model="filters.kpId" placeholder="全部知识点" clearable filterable style="width: 190px" @change="fetchList">
+        <el-option v-for="kp in knowledgePoints" :key="kp.id" :label="kp.name" :value="kp.id" />
+      </el-select>
+      <el-select v-model="filters.difficulty" placeholder="全部难度" clearable style="width: 132px" @change="fetchList">
+        <el-option label="简单" value="EASY" />
+        <el-option label="中等" value="MEDIUM" />
+        <el-option label="困难" value="HARD" />
+      </el-select>
+      <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 132px">
+        <el-option label="未作答" value="new" />
+        <el-option label="已作答" value="done" />
+      </el-select>
+      <el-input v-model="keyword" placeholder="搜索题干关键词" clearable style="width: 220px">
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <div class="filters__spacer"></div>
+      <el-button @click="resetFilters">重置</el-button>
     </section>
 
     <div v-loading="loading" class="exercise-list">
@@ -47,6 +46,9 @@
         :key="item.id"
         class="exercise-card"
         :class="{ 'exercise-card--answered': isAnswered(item) }"
+        tabindex="0"
+        role="button"
+        @keydown.enter="open(item.id)"
         @click="open(item.id)"
       >
         <header class="exercise-card__head">
@@ -94,10 +96,12 @@ import { fetchKnowledgePoints } from '@/api/meta'
 import { difficultyLabel, difficultyType, exerciseTypeLabel, toList } from '@/utils/format'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { useCourse } from '@/composables/useCourse'
 import ExerciseDialog from './ExerciseDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
+const { courseId, course } = useCourse()
 
 const loading = ref(false)
 const exercises = ref([])
@@ -148,9 +152,10 @@ async function fetchList() {
   page.value = 1
   try {
     const data = await fetchExercises({
-      count: 60,
+      size: 60,
       kpId: filters.value.kpId || undefined,
-      difficulty: filters.value.difficulty || undefined
+      difficulty: filters.value.difficulty || undefined,
+      courseId: courseId.value || undefined
     })
     exercises.value = toList(data).map((item) => ({
       ...item,
@@ -165,7 +170,7 @@ async function fetchList() {
 
 async function loadKnowledgePoints() {
   try {
-    const data = await fetchKnowledgePoints()
+    const data = await fetchKnowledgePoints(courseId.value || undefined)
     knowledgePoints.value = toList(data).map((kp) => ({
       id: kp.kpId ?? kp.id,
       name: kp.name || kp.kpName
@@ -216,12 +221,16 @@ watch(
   () => route.query.exerciseId,
   () => syncQueryExercise()
 )
+
+/** 切换课程后重置知识点筛选并重新拉题 */
+watch(courseId, async () => {
+  filters.value = { kpId: '', difficulty: '', status: '' }
+  keyword.value = ''
+  await Promise.all([fetchList(), loadKnowledgePoints()])
+})
 </script>
 
 <style scoped>
-.filter-card {
-  margin-bottom: 16px;
-}
 .filters__spacer {
   flex: 1;
 }
@@ -244,8 +253,8 @@ watch(
 }
 .exercise-card:hover {
   transform: translateY(-2px);
-  border-color: #cddcf8;
-  box-shadow: 0 14px 30px -22px rgba(27, 49, 89, 0.55);
+  border-color: var(--brand-200);
+  box-shadow: 0 14px 30px -22px rgba(88, 54, 23, 0.55);
 }
 .exercise-card--answered {
   background: linear-gradient(180deg, #fbfefc, #fff);
@@ -260,7 +269,7 @@ watch(
   margin-left: auto;
 }
 .exercise-card__title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 650;
   color: var(--ink);
   line-height: 1.45;
@@ -271,7 +280,7 @@ watch(
 }
 .exercise-card__stem {
   flex: 1;
-  font-size: 12.5px;
+  font-size: 15px;
   line-height: 1.7;
   color: var(--muted);
   display: -webkit-box;
@@ -285,18 +294,18 @@ watch(
   align-items: center;
   justify-content: space-between;
   padding-top: 10px;
-  border-top: 1px dashed #eef2f8;
+  border-top: 1px dashed var(--bg);
 }
 .exercise-card__id {
-  font-size: 10.5px;
-  color: #b0b9c8;
+  font-size: 13px;
+  color: var(--muted);
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .exercise-card__go {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 550;
   color: var(--brand);
   opacity: 0.85;
@@ -307,6 +316,7 @@ watch(
 
 .pagination-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

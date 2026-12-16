@@ -1,8 +1,8 @@
-<template>
+﻿<template>
   <div class="page qa-page">
-    <PageHeader title="智能答疑" subtitle="AI 助教结合课程知识库，按提示 / 讲解 / 苏格拉底三种模式引导你思考">
+    <PageHeader title="智能答疑" subtitle="结合课程资料，通过提示、讲解或追问帮你理清思路">
       <template #tag>
-        <el-tag effect="plain" round>知识库增强 · RAG</el-tag>
+        <el-tag v-if="courseName" effect="plain" type="success" round>{{ courseName }}</el-tag>
       </template>
       <el-button @click="newChat">
         <el-icon><Plus /></el-icon>
@@ -101,6 +101,7 @@
                   <span>{{ msg.role === 'assistant' ? '智学伴 AI' : '我' }}</span>
                   <span v-if="msg.mode && msg.role === 'assistant'" class="msg__mode">{{ modeMeta(msg.mode).label }}</span>
                   <span v-if="msg.degraded" class="chip chip--warning">知识库摘要</span>
+                  <span v-if="msg.scope === 'OUT_OF_SCOPE'" class="chip chip--danger">超出课程知识库</span>
                   <span v-if="msg.stopped" class="chip">已停止</span>
                   <span v-if="msg.latencyMs" class="msg__latency">{{ msg.latencyMs }} ms</span>
                 </div>
@@ -134,6 +135,13 @@
                         </li>
                       </ol>
                     </details>
+
+                    <div v-if="!msg.streaming && !msg.error && msg.suggestions?.length" class="msg__suggest">
+                      <span>可以接着问：</span>
+                      <button v-for="s in msg.suggestions" :key="s" type="button" @click="sendExample(s)">
+                        {{ s }}
+                      </button>
+                    </div>
 
                     <div v-if="!msg.streaming && !msg.error" class="msg__feedback">
                       <span>{{ msg.feedback ? '感谢反馈' : '这个回答有帮助吗？' }}</span>
@@ -207,11 +215,14 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { askQa, fetchQaHistory, sendQaFeedback, streamQa } from '@/api/student'
 import { currentName } from '@/store'
+import { useCourse } from '@/composables/useCourse'
 import { fromNow, initials, toList } from '@/utils/format'
 import { renderMarkdown } from '@/utils/markdown'
 import PageHeader from '@/components/PageHeader.vue'
 
 const route = useRoute()
+const { courseId, course } = useCourse()
+const courseName = computed(() => course.value?.courseName || '')
 
 const modes = [
   { key: 'HINT', label: '提示', desc: '先给思路，不直接给答案，适合自己先尝试', icon: 'Sunny' },
@@ -278,7 +289,9 @@ function createAssistant() {
     feedback: null,
     remoteId: null,
     mode: mode.value,
-    latencyMs: 0
+    latencyMs: 0,
+    scope: '',
+    suggestions: []
   }
 }
 
@@ -319,11 +332,13 @@ function finishAssistant(msg) {
 async function runStream(question, assistant) {
   const payload = { question, mode: mode.value }
   if (exerciseId.value) payload.exerciseId = exerciseId.value
+  if (courseId.value) payload.courseId = courseId.value
   startTyping(assistant)
   handle = streamQa(payload, {
     onMeta: (meta) => {
       if (meta?.model) assistant.model = meta.model
       if (meta?.degraded) assistant.degraded = true
+      if (meta?.scope) assistant.scope = meta.scope
     },
     onDelta: (text) => enqueue(text),
     onDone: (done) => {
@@ -332,6 +347,8 @@ async function runStream(question, assistant) {
         assistant.degraded = Boolean(done.degraded) || assistant.degraded
         assistant.remoteId = done.id ?? null
         assistant.latencyMs = done.latencyMs || 0
+        if (done.scope) assistant.scope = done.scope
+        if (Array.isArray(done.suggestions)) assistant.suggestions = done.suggestions
         if (done.answer && !assistant.content) enqueue(done.answer)
       }
     }
@@ -345,13 +362,16 @@ async function runFallback(question, assistant) {
   const data = await askQa({
     question,
     mode: mode.value,
-    ...(exerciseId.value ? { exerciseId: exerciseId.value } : {})
+    ...(exerciseId.value ? { exerciseId: exerciseId.value } : {}),
+    ...(courseId.value ? { courseId: courseId.value } : {})
   })
   assistant.content = data?.answer || ''
   assistant.citations = toList(data?.citations)
   assistant.degraded = Boolean(data?.degraded)
   assistant.remoteId = data?.id ?? null
   assistant.latencyMs = data?.latencyMs || 0
+  assistant.scope = data?.scope || ''
+  if (Array.isArray(data?.suggestions)) assistant.suggestions = data.suggestions
   finishAssistant(assistant)
 }
 
@@ -502,12 +522,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 .qa-layout {
-  flex: 1;
+  flex: none;
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
   gap: 14px;
   min-height: 0;
-  height: calc(100vh - 64px - 32px - 84px);
+  height: max(510px, calc(100dvh - var(--header-h) - 134px));
 }
 .qa-history {
   display: flex;
@@ -523,10 +543,10 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 13px 14px 10px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink-2);
-  border-bottom: 1px solid #f1f4f9;
+  border-bottom: 1px solid var(--bg);
 }
 .qa-history__list {
   flex: 1;
@@ -547,14 +567,14 @@ onBeforeUnmount(() => {
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .qa-history__item:hover {
-  background: #f7faff;
+  background: var(--brand-50);
 }
 .qa-history__item.is-active {
   background: var(--brand-50);
-  border-color: #d7e4ff;
+  border-color: var(--brand-200);
 }
 .qa-history__q {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-2);
   line-height: 1.55;
   display: -webkit-box;
@@ -566,13 +586,13 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .qa-history__empty {
   padding: 28px 10px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .qa-history__tip {
@@ -580,8 +600,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   padding: 10px 14px;
-  border-top: 1px solid #f1f4f9;
-  font-size: 10.5px;
+  border-top: 1px solid var(--bg);
+  font-size: 13px;
   color: var(--muted-2);
 }
 
@@ -599,7 +619,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   padding: 11px 16px;
-  border-bottom: 1px solid #f1f4f9;
+  border-bottom: 1px solid var(--bg);
   flex-wrap: wrap;
 }
 .qa-main__modes {
@@ -607,7 +627,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
-  background: #f4f7fc;
+  background: var(--bg);
 }
 .mode-btn {
   display: inline-flex;
@@ -617,7 +637,7 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: 7px;
   background: transparent;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   cursor: pointer;
   transition: all 0.15s ease;
@@ -629,14 +649,14 @@ onBeforeUnmount(() => {
   color: var(--brand-700);
   background: #fff;
   font-weight: 600;
-  box-shadow: 0 1px 4px rgba(27, 49, 89, 0.12);
+  box-shadow: 0 1px 4px rgba(88, 54, 23, 0.12);
 }
 .mode-btn:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
 .qa-main__mode-desc {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .qa-main__exercise {
@@ -646,13 +666,13 @@ onBeforeUnmount(() => {
   margin-left: auto;
   padding: 3px 9px;
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--brand-700);
   background: var(--brand-50);
 }
 .qa-main__exercise-close {
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .qa-messages {
@@ -672,12 +692,12 @@ onBeforeUnmount(() => {
   background: #fffaeb;
   border: 1px solid #fdeccb;
   color: #7a4a0d;
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.65;
 }
 .qa-alert strong {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
 }
 .qa-alert .el-button {
   margin-left: auto;
@@ -697,8 +717,8 @@ onBeforeUnmount(() => {
   place-items: center;
   border-radius: 16px;
   color: #fff;
-  background: linear-gradient(135deg, #5b95ff, #2f6feb);
-  box-shadow: 0 14px 30px -16px rgba(47, 111, 235, 0.8);
+  background: linear-gradient(135deg, #ed8936, var(--brand));
+  box-shadow: 0 14px 30px -16px rgba(225, 94, 23, 0.8);
 }
 .qa-welcome h2 {
   font-size: 19px;
@@ -707,7 +727,7 @@ onBeforeUnmount(() => {
 }
 .qa-welcome p {
   margin-top: 5px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--muted);
 }
@@ -723,15 +743,15 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: 20px;
   background: #fff;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--ink-2);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 .qa-welcome__examples button:hover {
-  border-color: #c9d9f7;
+  border-color: var(--brand-200);
   color: var(--brand);
-  background: #f8fbff;
+  background: var(--brand-50);
 }
 
 .msg {
@@ -760,16 +780,16 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: #fff;
   margin-top: 2px;
 }
 .msg__avatar--assistant {
-  background: linear-gradient(135deg, #7a5af8, #4e7dff);
+  background: linear-gradient(135deg, var(--purple), var(--brand));
 }
 .msg__avatar--user {
-  background: #dbe4f3;
+  background: var(--brand-200);
   color: var(--ink-2);
 }
 .msg__body {
@@ -786,17 +806,17 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   margin-bottom: 4px;
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .msg__mode {
   padding: 0 6px;
   border-radius: 4px;
-  background: #f1f4fa;
+  background: var(--bg);
   color: var(--muted);
 }
 .msg__latency {
-  color: #b0b9c8;
+  color: var(--line-strong);
 }
 .msg__bubble {
   font-size: 13px;
@@ -812,8 +832,8 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
 }
 .msg__bubble--ai {
-  background: #f8fafd;
-  border: 1px solid #eef2f8;
+  background: var(--surface-2);
+  border: 1px solid var(--bg);
   border-top-left-radius: 4px;
   color: var(--ink-2);
 }
@@ -842,13 +862,13 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 3px;
   color: var(--muted-2);
-  font-size: 11.5px;
+  font-size: 13px;
 }
 .msg__typing i {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #9db4d8;
+  background: var(--line-strong);
   animation: typing 1.2s infinite ease-in-out;
 }
 .msg__typing i:nth-child(2) {
@@ -877,7 +897,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   color: #b42318;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .msg__feedback {
   display: flex;
@@ -885,8 +905,8 @@ onBeforeUnmount(() => {
   gap: 2px;
   margin-top: 8px;
   padding-top: 7px;
-  border-top: 1px dashed #e6ecf6;
-  font-size: 10.5px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
   color: var(--muted-2);
 }
 .msg__feedback span {
@@ -894,19 +914,43 @@ onBeforeUnmount(() => {
 }
 .msg__feedback .el-button {
   padding: 2px 5px;
-  font-size: 10.5px;
+  font-size: 13px;
+}
+
+.msg__suggest {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+  font-size: 13px;
+  color: var(--muted-2);
+}
+.msg__suggest button {
+  padding: 3px 9px;
+  border-radius: 20px;
+  border: 1px solid #d8e2f5;
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.msg__suggest button:hover {
+  border-color: var(--brand);
+  background: var(--brand-50);
 }
 
 .citations {
   margin-top: 9px;
-  border-top: 1px dashed #e6ecf6;
+  border-top: 1px dashed var(--line);
   padding-top: 7px;
 }
 .citations summary {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--brand);
   cursor: pointer;
   list-style: none;
@@ -932,8 +976,8 @@ onBeforeUnmount(() => {
   padding: 8px 10px;
   border-radius: 8px;
   background: #fff;
-  border: 1px solid #eef2f8;
-  font-size: 11px;
+  border: 1px solid var(--bg);
+  font-size: 13px;
   color: var(--muted);
 }
 .citations__title {
@@ -942,7 +986,7 @@ onBeforeUnmount(() => {
 }
 .citations__score {
   margin-left: 7px;
-  font-size: 10px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .citations__list p {
@@ -951,7 +995,7 @@ onBeforeUnmount(() => {
 }
 
 .qa-composer {
-  border-top: 1px solid #f1f4f9;
+  border-top: 1px solid var(--bg);
   padding: 10px 14px 12px;
   background: #fff;
 }
@@ -962,7 +1006,7 @@ onBeforeUnmount(() => {
   margin-bottom: 7px;
   padding: 3px 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--brand-700);
   background: var(--brand-50);
 }
@@ -974,12 +1018,12 @@ onBeforeUnmount(() => {
   border: 1px solid #e2e8f3;
   border-radius: 11px;
   padding: 8px 10px 6px;
-  background: #fbfcff;
+  background: var(--surface-2);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .qa-composer__box:focus-within {
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.08);
+  box-shadow: 0 0 0 3px rgba(225, 94, 23, 0.08);
   background: #fff;
 }
 .qa-composer__box :deep(.el-textarea__inner) {

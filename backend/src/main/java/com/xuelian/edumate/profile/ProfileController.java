@@ -6,9 +6,8 @@ import com.xuelian.edumate.common.Guard;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.Map;
 
 /** 学习画像（FR-S-01）。 */
 @RestController
@@ -24,8 +23,9 @@ public class ProfileController {
     }
 
     @GetMapping("/{studentId}")
-    public ApiResult profile(@PathVariable long studentId) {
+    public ApiResult profile(@PathVariable long studentId,
+                             @RequestParam(required = false) Long courseId) {
         guard.studentReadable(studentId);
-        return ApiResult.ok(profileService.profile(studentId));
+        return ApiResult.ok(profileService.profile(studentId, courseId));
     }
 }

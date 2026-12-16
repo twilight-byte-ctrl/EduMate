@@ -40,7 +40,7 @@ const color = computed(() => masteryColor(props.score))
   min-width: 40px;
   height: 7px;
   border-radius: 999px;
-  background: #eef1f7;
+  background: var(--line);
   overflow: hidden;
 }
 .mastery--sm .mastery__track {

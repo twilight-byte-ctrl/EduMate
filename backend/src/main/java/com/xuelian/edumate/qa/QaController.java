@@ -37,8 +37,9 @@ public class QaController {
             throw BizException.badRequest(ErrorCodes.QA_TOO_LONG, "问题不能为空");
         }
         Long exerciseId = body.get("exerciseId") instanceof Number n ? n.longValue() : null;
+        Long courseId = body.get("courseId") instanceof Number n ? n.longValue() : null;
         String mode = str(body.get("mode"));
-        return ApiResult.ok(qaService.ask(guard.currentStudentId(), question, exerciseId, mode));
+        return ApiResult.ok(qaService.ask(guard.currentStudentId(), question, exerciseId, mode, courseId));
     }
 
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -48,7 +49,8 @@ public class QaController {
             throw BizException.badRequest(ErrorCodes.QA_TOO_LONG, "问题不能为空");
         }
         Long exerciseId = body.get("exerciseId") instanceof Number n ? n.longValue() : null;
-        return qaService.stream(guard.currentStudentId(), question, exerciseId);
+        Long courseId = body.get("courseId") instanceof Number n ? n.longValue() : null;
+        return qaService.stream(guard.currentStudentId(), question, exerciseId, courseId);
     }
 
     @GetMapping("/history")

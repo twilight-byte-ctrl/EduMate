@@ -18,7 +18,6 @@
     <ExerciseDialog
       v-model="dialogVisible"
       :exercise-id="exerciseId"
-      @answered="onAnswered"
       @closed="backToList"
     />
   </div>
@@ -62,7 +61,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 @media (max-width: 640px) {

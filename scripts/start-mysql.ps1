@@ -1,11 +1,11 @@
-﻿<#
+<#
 .SYNOPSIS
     以 MySQL 模式启动 EduMate（正式运行 / 答辩演示"真实数据库"），默认监听 8081，避免与 H2 版 8080 冲突。
 
 .DESCRIPTION
     1）自动定位 mysql.exe（PATH → 注册表 → 常见安装路径），也可用 -MysqlExe 指定；
     2）提示输入 root 密码并验证连接（密码不写入仓库、不回显、不出现在命令行）；
-    3）检查 edumate 库是否存在，不存在则导入 sql/edumate_mysql.sql（27 张表）；
+    3）检查 edumate 库是否存在，不存在则导入 sql/edumate_mysql.sql（29 张表）；
     4）确保业务账号 edumate/edumate 存在并授权；
     5）以 mysql profile 启动 backend/target/edumate-server.jar，并带 --app.demo.seed-on-start=true。
 

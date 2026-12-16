@@ -1,20 +1,14 @@
 -- ============================================================
 -- 智学伴（EduMate）教育智能系统 · MySQL 8 建库建表脚本
--- 生成自 backend/src/main/resources/schema.sql（H2 兼容版）
--- 使用：mysql -uroot -p < sql/edumate_mysql.sql
--- 说明：脚本为首次初始化用；重复执行时 CREATE INDEX 会因索引已存在而报错，可忽略或先删库重建。
+-- 由 scripts/export_mysql_schema.py 从 backend/src/main/resources/schema.sql 生成，请勿手工修改
+-- 使用：mysql -uroot -p < sql/edumate_mysql.sql（首次初始化）
+-- 说明：重复执行时 CREATE INDEX 会因索引已存在报错，可加 --force 或用
+--       scripts/start-mysql.ps1（只在库不存在时导入）。共 29 张表。
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS edumate DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 USE edumate;
 SET NAMES utf8mb4;
-
--- ============================================================
--- 智学伴 EduMate 数据库脚本（MySQL 8 / H2 兼容）
--- 文档编号：EduMate-DB-V1.0
--- 说明：使用标准 SQL 与 MySQL 方言子集，H2 以 MODE=MySQL 运行，
---       生产环境按 db/mysql-init.sql 执行同一份脚本即可。
--- ============================================================
 
 -- 1. 账号
 CREATE TABLE IF NOT EXISTS app_user (
@@ -83,6 +77,16 @@ CREATE TABLE IF NOT EXISTS student (
 CREATE UNIQUE INDEX uk_student_no ON student(student_no);
 CREATE INDEX idx_student_class ON student(class_id);
 
+-- 学生在修课程（一个学生可同时修多门课，对应不同班级与不同学科的学习数据）
+CREATE TABLE IF NOT EXISTS student_course (
+  student_id BIGINT NOT NULL,
+  course_id BIGINT NOT NULL,
+  class_id BIGINT,
+  enrolled_at DATETIME NOT NULL,
+  PRIMARY KEY (student_id, course_id)
+);
+CREATE INDEX idx_student_course_course ON student_course(course_id, class_id);
+
 -- 3. 知识点 / 题目
 CREATE TABLE IF NOT EXISTS knowledge_point (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -111,7 +115,8 @@ CREATE TABLE IF NOT EXISTS exercise (
   source VARCHAR(32) NOT NULL DEFAULT 'SEED',
   status VARCHAR(16) NOT NULL DEFAULT 'PUBLISHED',
   creator_id BIGINT,
-  created_at DATETIME NOT NULL
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME
 );
 CREATE INDEX idx_exercise_course ON exercise(course_id);
 
@@ -139,6 +144,16 @@ CREATE TABLE IF NOT EXISTS mastery (
   updated_at DATETIME NOT NULL,
   PRIMARY KEY (student_id, kp_id)
 );
+
+-- 掌握度每日快照：支撑"掌握度趋势"（学生 14 天 / 教师班级趋势）
+CREATE TABLE IF NOT EXISTS mastery_daily (
+  student_id BIGINT NOT NULL,
+  kp_id BIGINT NOT NULL,
+  snapshot_date DATE NOT NULL,
+  score DECIMAL(4,3) NOT NULL,
+  PRIMARY KEY (student_id, kp_id, snapshot_date)
+);
+CREATE INDEX idx_mastery_daily_date ON mastery_daily(snapshot_date);
 
 -- 5. 推荐
 CREATE TABLE IF NOT EXISTS recommendation (
@@ -220,6 +235,7 @@ CREATE TABLE IF NOT EXISTS warning_rule (
   class_id BIGINT NOT NULL,
   mastery_threshold DECIMAL(4,3) NOT NULL DEFAULT 0.400,
   missing_homework_count INT NOT NULL DEFAULT 2,
+  auto_generate TINYINT NOT NULL DEFAULT 1,
   updated_at DATETIME NOT NULL
 );
 CREATE UNIQUE INDEX uk_warning_rule_class ON warning_rule(class_id);

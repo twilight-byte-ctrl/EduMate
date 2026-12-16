@@ -87,12 +87,12 @@ export function greeting() {
 
 /** 0-1 掌握度对应的语义色 */
 export function masteryColor(score) {
-  if (score === null || score === undefined) return '#c0c8d8'
+  if (score === null || score === undefined) return '#d8cdbf'
   const s = Number(score)
-  if (s >= 0.85) return '#12b76a'
-  if (s >= 0.6) return '#2f6feb'
-  if (s >= 0.4) return '#f79009'
-  return '#f04438'
+  if (s >= 0.85) return '#268c72'
+  if (s >= 0.6) return '#e26925'
+  if (s >= 0.4) return '#d99420'
+  return '#da5045'
 }
 
 export function masteryLabel(score) {
@@ -105,15 +105,15 @@ export function masteryLabel(score) {
 }
 
 export const KP_STATUS_META = {
-  MASTERED: { label: '已掌握', type: 'success', color: '#12b76a' },
-  PROFICIENT: { label: '已掌握', type: 'success', color: '#12b76a' },
-  BASIC: { label: '学习中', type: 'warning', color: '#f79009' },
-  WEAK: { label: '薄弱', type: 'danger', color: '#f04438' },
-  UNASSESSED: { label: '未评估', type: 'info', color: '#98a2b3' }
+  MASTERED: { label: '已掌握', type: 'success', color: '#268c72' },
+  PROFICIENT: { label: '已掌握', type: 'success', color: '#268c72' },
+  BASIC: { label: '学习中', type: 'warning', color: '#d99420' },
+  WEAK: { label: '薄弱', type: 'danger', color: '#da5045' },
+  UNASSESSED: { label: '未评估', type: 'info', color: '#706357' }
 }
 
 export function kpStatusMeta(status) {
-  return KP_STATUS_META[status] || { label: status || '未评估', type: 'info', color: '#98a2b3' }
+  return KP_STATUS_META[status] || { label: status || '未评估', type: 'info', color: '#706357' }
 }
 
 export const EXERCISE_TYPE_LABEL = {
@@ -151,14 +151,16 @@ export function difficultyType(difficulty) {
 }
 
 export const WARNING_STATUS_META = {
-  PENDING: { label: '待处理', type: 'warning' },
-  FOLLOWED: { label: '已关注', type: 'primary' },
+  PENDING: { label: '未联系', type: 'warning' },
+  // 老数据里的「跟进中」并入「已联系」，保留映射避免历史记录显示原始状态码
+  FOLLOWED: { label: '已联系', type: 'success' },
+  FOLLOWING: { label: '已联系', type: 'success' },
   CONTACTED: { label: '已联系', type: 'success' },
   RESOLVED: { label: '已解除', type: 'info' }
 }
 
 export function warningStatusMeta(status) {
-  return WARNING_STATUS_META[status] || { label: status || '待处理', type: 'warning' }
+  return WARNING_STATUS_META[status] || { label: status || '未联系', type: 'warning' }
 }
 
 export const WARNING_LEVEL_META = {

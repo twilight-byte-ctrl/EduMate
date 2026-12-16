@@ -49,7 +49,6 @@
           <p class="picker-item__stem">{{ item.stem }}</p>
           <div class="picker-item__meta">
             <span class="chip chip--brand">{{ exerciseTypeLabel(item.type) }}</span>
-            <span class="chip">{{ difficultyLabel(item.difficulty) }}</span>
             <span v-if="item.kpName" class="chip">{{ item.kpName }}</span>
             <span v-if="isExcluded(item.id)" class="picker-item__excluded">已在清单中</span>
           </div>
@@ -82,7 +81,6 @@
 import { ref, watch } from 'vue'
 import { fetchTeacherExercises } from '@/api/teacher'
 import {
-  difficultyLabel,
   exerciseTypeLabel,
   EXERCISE_TYPE_LABEL,
   toList,
@@ -110,7 +108,6 @@ function normalize(item) {
     id: item.id ?? item.exerciseId,
     stem: item.stem || '',
     type: item.type || 'SINGLE',
-    difficulty: Number(item.difficulty ?? 0.5),
     kpName: item.kpName || item.knowledgePointName || ''
   }
 }

@@ -7,6 +7,8 @@ import com.xuelian.edumate.common.BizException;
 import com.xuelian.edumate.common.ErrorCodes;
 import com.xuelian.edumate.common.PageResult;
 import com.xuelian.edumate.common.Sql;
+import com.xuelian.edumate.dashboard.WarningService;
+import com.xuelian.edumate.meta.EnrollmentService;
 import com.xuelian.edumate.meta.MetaService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,14 +28,19 @@ public class AnswerService {
     private final MasteryService mastery;
     private final RecommendService recommend;
     private final PathService path;
+    private final EnrollmentService enrollment;
+    private final WarningService warnings;
 
     public AnswerService(Sql sql, ExerciseService exercises, MasteryService mastery,
-                         RecommendService recommend, PathService path) {
+                         RecommendService recommend, PathService path, EnrollmentService enrollment,
+                         WarningService warnings) {
         this.sql = sql;
         this.exercises = exercises;
         this.mastery = mastery;
         this.recommend = recommend;
         this.path = path;
+        this.enrollment = enrollment;
+        this.warnings = warnings;
     }
 
     @Transactional
@@ -74,6 +81,12 @@ public class AnswerService {
         if (!abnormal) {
             mastery.recomputeStudent(studentId);
             path.markDone(studentId, MetaService.parseIds(String.valueOf(exercise.get("kpIds"))));
+            try {
+                // 掌握度变化后即时复核预警：达标自动解除，避免要等下一次批量重算
+                warnings.recheckStudent(studentId);
+            } catch (RuntimeException ignored) {
+                // 预警复核不能影响答题主流程
+            }
         }
         Double after = kpId == 0 ? null : mastery.scoreOf(studentId, kpId);
 
@@ -150,27 +163,30 @@ public class AnswerService {
         return "CONCEPT";
     }
 
-    public PageResult history(long studentId, int page, int size) {
+    public PageResult history(long studentId, Long courseId, int page, int size) {
+        long course = enrollment.resolve(studentId, courseId).courseId();
         return sql.page("""
                 SELECT a.id AS answer_id, a.exercise_id, a.answer_text, a.is_correct, a.duration_sec, a.error_tag,
                        a.submitted_at, a.valid_flag, e.title, e.type, e.kp_ids
                 FROM answer_record a JOIN exercise e ON e.id = a.exercise_id
-                WHERE a.student_id = ?
+                WHERE a.student_id = ? AND e.course_id = ?
                 ORDER BY a.submitted_at DESC, a.id DESC
-                """, "SELECT COUNT(*) FROM answer_record WHERE student_id = ?", page, size, studentId);
+                """, "SELECT COUNT(*) FROM answer_record a JOIN exercise e ON e.id = a.exercise_id "
+                + "WHERE a.student_id = ? AND e.course_id = ?", page, size, studentId, course);
     }
 
-    public PageResult mistakes(long studentId, Long kpId, int page, int size) {
+    public PageResult mistakes(long studentId, Long kpId, Long courseId, int page, int size) {
         int p = Math.max(1, page);
         int s = Math.min(50, Math.max(1, size));
+        long course = enrollment.resolve(studentId, courseId).courseId();
         List<Map<String, Object>> rows = sql.rows("""
                 SELECT a.exercise_id, COUNT(*) AS wrong_count, MAX(a.submitted_at) AS last_at,
                        MAX(a.answer_text) AS my_answer, e.title, e.type, e.kp_ids, e.answer, e.solution
                 FROM answer_record a JOIN exercise e ON e.id = a.exercise_id
-                WHERE a.student_id = ? AND a.is_correct = 0 AND a.valid_flag = 1
+                WHERE a.student_id = ? AND a.is_correct = 0 AND a.valid_flag = 1 AND e.course_id = ?
                 GROUP BY a.exercise_id, e.title, e.type, e.kp_ids, e.answer, e.solution
                 ORDER BY last_at DESC
-                """, studentId);
+                """, studentId, course);
         List<Map<String, Object>> filtered = new ArrayList<>();
         Map<Long, String> kpNames = new LinkedHashMap<>();
         for (Map<String, Object> kp : sql.rows("SELECT id, name FROM knowledge_point")) {

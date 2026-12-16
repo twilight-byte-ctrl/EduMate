@@ -5,6 +5,7 @@ import com.xuelian.edumate.common.ErrorCodes;
 import com.xuelian.edumate.common.Jsons;
 import com.xuelian.edumate.common.PageResult;
 import com.xuelian.edumate.common.Sql;
+import com.xuelian.edumate.meta.EnrollmentService;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -20,26 +21,25 @@ import java.util.Set;
 public class ExerciseService {
 
     private final Sql sql;
+    private final EnrollmentService enrollment;
 
-    public ExerciseService(Sql sql) {
+    public ExerciseService(Sql sql, EnrollmentService enrollment) {
         this.sql = sql;
+        this.enrollment = enrollment;
     }
 
     public PageResult list(long studentId, Long kpId, Double difficulty, String type, String keyword,
-                           Boolean onlyNew, int page, int size) {
+                           Boolean onlyNew, Long courseId, int page, int size) {
         int p = Math.max(1, page);
         int s = Math.min(50, Math.max(1, size));
-        Map<String, Object> student = sql.row("""
-                SELECT c.course_id FROM student s JOIN clazz c ON c.id = s.class_id WHERE s.id = ?
-                """, studentId);
-        long courseId = student == null ? 0 : Sql.asLong(student.get("courseId"), 0);
+        long course = enrollment.resolve(studentId, courseId).courseId();
         Set<Long> answered = new HashSet<>();
         sql.rows("SELECT DISTINCT exercise_id FROM answer_record WHERE student_id = ?", studentId)
                 .forEach(r -> answered.add(Sql.asLong(r.get("exerciseId"), 0)));
         List<Map<String, Object>> filtered = new ArrayList<>();
         for (Map<String, Object> row : sql.rows("""
                 SELECT * FROM exercise WHERE course_id = ? AND status = 'PUBLISHED' ORDER BY id
-                """, courseId)) {
+                """, course)) {
             List<Long> kpIds = com.xuelian.edumate.meta.MetaService.parseIds(String.valueOf(row.get("kpIds")));
             if (kpId != null && !kpIds.contains(kpId)) {
                 continue;
@@ -183,11 +183,18 @@ public class ExerciseService {
         }
         long courseId = Sql.asLong(existing.get("courseId"), 0);
         Map<String, Object> row = validate(body, courseId);
+        String status = str(body, "status");
+        if (status.isBlank()) {
+            status = String.valueOf(existing.get("status"));
+        } else if (!List.of("PUBLISHED", "DRAFT", "DELETED").contains(status)) {
+            throw BizException.badRequest("E-EXER-010", "题目状态非法");
+        }
         sql.update("""
                 UPDATE exercise SET kp_ids = ?, type = ?, title = ?, stem = ?, options_json = ?, answer = ?,
-                       solution = ?, difficulty = ?, updated_at = ? WHERE id = ?
+                       solution = ?, difficulty = ?, status = ?, updated_at = ? WHERE id = ?
                 """, row.get("kpIds"), row.get("type"), row.get("title"), row.get("stem"), row.get("optionsJson"),
-                row.get("answer"), row.get("solution"), row.get("difficulty"), LocalDateTime.now(), exerciseId);
+                row.get("answer"), row.get("solution"), row.get("difficulty"), status,
+                LocalDateTime.now(), exerciseId);
     }
 
     public void delete(long exerciseId) {
@@ -199,8 +206,15 @@ public class ExerciseService {
         String type = str(body, "type");
         String stem = str(body, "stem");
         String answer = str(body, "answer");
-        if (title.isBlank() || stem.isBlank()) {
-            throw BizException.badRequest("E-EXER-002", "题干与标题不能为空");
+        if (title.isBlank()) {
+            // 前端单题弹窗只填题干时不强制标题，用题干前 24 字兜底，避免保存恒失败
+            title = stem.length() > 24 ? stem.substring(0, 24) + "…" : stem;
+        }
+        if (stem.isBlank()) {
+            throw BizException.badRequest("E-EXER-002", "题干不能为空");
+        }
+        if (type.isBlank()) {
+            type = inferType(body, answer);
         }
         if (!List.of("SINGLE", "MULTIPLE", "FILL", "JUDGE").contains(type)) {
             throw BizException.badRequest("E-EXER-003", "题型非法");
@@ -278,8 +292,102 @@ public class ExerciseService {
         return v == null ? "" : String.valueOf(v).trim();
     }
 
+    /**
+     * 题型自动识别：有选项 → 单选/多选（答案长度大于 1 视为多选）；答案是 对/错/true/false → 判断；其余为填空。
+     * 教师批量上传时不必逐列填写题型。
+     */
+    private String inferType(Map<String, Object> body, String answer) {
+        if (body.get("options") instanceof List<?> options && options.size() >= 2) {
+            String normalized = answer.replaceAll("[^A-Za-z]", "");
+            return normalized.length() > 1 ? "MULTIPLE" : "SINGLE";
+        }
+        return switch (normalizeJudge(answer)) {
+            case "TRUE", "FALSE" -> "JUDGE";
+            default -> "FILL";
+        };
+    }
+
+    /** 依据题干里的知识点名称/编码推断所属知识点，供批量上传时自动归类。 */
+    private List<Long> inferKpIds(long courseId, String stem) {
+        List<Long> result = new ArrayList<>();
+        long best = 0;
+        int bestScore = 0;
+        for (Map<String, Object> kp : sql.rows("SELECT id, code, name FROM knowledge_point WHERE course_id = ?", courseId)) {
+            String name = String.valueOf(kp.get("name"));
+            int score = 0;
+            if (!name.isBlank() && stem.contains(name)) {
+                score += name.length() * 2;
+            }
+            String code = String.valueOf(kp.get("code"));
+            if (!code.isBlank() && stem.contains(code)) {
+                score += code.length();
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = Sql.asLong(kp.get("id"), 0);
+            }
+        }
+        if (best > 0) {
+            result.add(best);
+        }
+        return result;
+    }
+
+    /**
+     * 教师端批量导入题目（FR-T-04）：逐行校验，合法行立即入库，非法行返回行号与原因，
+     * 不因个别行失败而中断整批。题型、知识点缺省时自动识别。
+     */
+    public Map<String, Object> bulkImport(long teacherId, long courseIdArg, List<Map<String, Object>> rows) {
+        long courseId = courseIdArg > 0 ? courseIdArg : teacherCourseId(teacherId);
+        if (courseId == 0) {
+            throw BizException.badRequest("E-EXER-011", "未找到所属课程，请先绑定班级或在文件中指定 courseId");
+        }
+        if (rows == null || rows.isEmpty()) {
+            throw BizException.badRequest("E-EXER-012", "文件中没有可导入的题目");
+        }
+        if (rows.size() > 300) {
+            throw BizException.badRequest("E-EXER-013", "单次最多导入 300 道题，请拆分文件");
+        }
+        List<Long> created = new ArrayList<>();
+        List<Map<String, Object>> errors = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> body = new LinkedHashMap<>(rows.get(i));
+            body.putIfAbsent("courseId", courseId);
+            try {
+                String stem = str(body, "stem");
+                if (str(body, "type").isBlank()) {
+                    body.put("type", inferType(body, str(body, "answer")));
+                }
+                if (!(body.get("kpIds") instanceof List<?> list) || list.isEmpty()) {
+                    List<Long> inferred = inferKpIds(courseId, stem);
+                    if (inferred.isEmpty()) {
+                        throw BizException.badRequest("E-EXER-005", "无法从题干识别知识点，请补充 kpIds 或知识点名称");
+                    }
+                    body.put("kpIds", inferred);
+                }
+                created.add(create(teacherId, body));
+            } catch (BizException e) {
+                errors.add(Map.of("row", i + 1, "message", e.getMessage()));
+            } catch (Exception e) {
+                errors.add(Map.of("row", i + 1, "message", "解析失败：" + e.getMessage()));
+            }
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("total", rows.size());
+        data.put("success", created.size());
+        data.put("failed", errors.size());
+        data.put("ids", created);
+        data.put("errors", errors);
+        data.put("courseId", courseId);
+        return data;
+    }
+
     public long teacherCourseId(long teacherId) {
-        Map<String, Object> row = sql.row("SELECT course_id FROM clazz WHERE teacher_id = ? ORDER BY id LIMIT 1", teacherId);
+        Map<String, Object> row = sql.row("""
+                SELECT c.course_id FROM clazz c WHERE c.teacher_id = ?
+                UNION SELECT c2.course_id FROM clazz c2 JOIN class_teacher ct ON ct.class_id = c2.id
+                WHERE ct.teacher_id = ? LIMIT 1
+                """, teacherId, teacherId);
         return row == null ? 0 : Sql.asLong(row.get("courseId"), 0);
     }
 }

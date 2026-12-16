@@ -153,7 +153,7 @@ function practiceByKp() {
   border-bottom: 1px dashed var(--line);
 }
 .plan-dialog__reason {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.6;
   margin-left: 2px;
@@ -177,13 +177,13 @@ function practiceByKp() {
   transition: all 0.16s ease;
 }
 .plan-dialog__item:hover {
-  border-color: #c9d9f7;
-  background: #f8fbff;
+  border-color: var(--brand-200);
+  background: var(--brand-50);
 }
 .plan-dialog__item.is-active {
   border-color: var(--brand);
   background: var(--brand-50);
-  box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.08);
+  box-shadow: 0 0 0 3px rgba(225, 94, 23, 0.08);
 }
 .plan-dialog__idx {
   flex: none;
@@ -192,10 +192,10 @@ function practiceByKp() {
   border-radius: 8px;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--muted);
-  background: #f2f5fa;
+  background: var(--bg);
   font-variant-numeric: tabular-nums;
 }
 .plan-dialog__item.is-active .plan-dialog__idx {
@@ -220,7 +220,7 @@ function practiceByKp() {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .plan-dialog__sub i {

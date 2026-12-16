@@ -66,14 +66,13 @@ public class ScheduledJobs {
         }
     }
 
-    /** 每日 03:20 生成学业预警。 */
+    /** 每日 03:20 生成学业预警（只处理开启自动生成的班级）。 */
     @Scheduled(cron = "0 20 3 * * *")
     public void generateWarnings() {
         try {
-            List<Long> classIds = sql.rows("SELECT id FROM clazz").stream()
-                    .map(r -> Sql.asLong(r.get("id"), 0)).filter(id -> id > 0).toList();
+            List<Long> classIds = warningService.autoClassIds();
             Map<String, Object> result = warningService.generate(classIds);
-            log.info("每日学业预警生成完成：{}", result);
+            log.info("每日学业预警生成完成（自动生成班级 {} 个）：{}", classIds.size(), result);
         } catch (Exception e) {
             log.error("每日学业预警生成失败", e);
         }

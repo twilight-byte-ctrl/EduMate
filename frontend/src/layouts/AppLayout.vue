@@ -1,51 +1,31 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" @keydown.esc="drawerOpen = false">
     <aside class="sidebar" :class="{ 'sidebar--open': drawerOpen }">
-      <div class="brand" role="button" tabindex="0" @click="goHome" @keydown.enter="goHome">
-        <div class="brand__mark">
-          <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <path d="M16 5l11 5.4-11 5.4L5 10.4 16 5z" fill="#fff" />
-            <path d="M9 15.2v4.9c0 2.2 3.1 4 7 4s7-1.8 7-4v-4.9l-7 3.4-7-3.4z" fill="#fff" opacity=".82" />
-            <circle cx="27" cy="10.4" r="1.6" fill="#bcd2ff" />
-          </svg>
-        </div>
-        <div class="brand__text">
-          <strong>智学伴</strong>
-          <span>EduMate</span>
-        </div>
-      </div>
-
-      <div class="sidebar__section">{{ roleSection }}</div>
-
-      <nav class="nav">
-        <router-link
-          v-for="item in menus"
-          :key="item.key"
-          :to="item.path"
-          class="nav__item"
-          :class="{ 'is-active': route.meta.nav === item.key }"
-          @click="drawerOpen = false"
-        >
-          <el-icon class="nav__icon"><component :is="item.icon" /></el-icon>
-          <span class="nav__label">{{ item.label }}</span>
-          <span
-            v-if="item.key === 'student-notifications' && store.unreadCount > 0"
-            class="nav__badge"
-          >{{ store.unreadCount > 99 ? '99+' : store.unreadCount }}</span>
-        </router-link>
+      <button class="brand" type="button" @click="goHome">
+        <img src="/edumate.svg" alt="" width="41" height="40" />
+        <span>智学伴 <b>EduMate</b></span>
+      </button>
+      <nav class="nav" :aria-label="roleLabel(user.role) + '导航'">
+        <template v-for="item in menus" :key="item.key">
+          <div v-if="item.section" class="nav__section">{{ item.section }}</div>
+          <router-link
+            :to="item.path"
+            class="nav__item"
+            :class="{ 'is-active': route.meta.nav === item.key }"
+            @click="drawerOpen = false"
+          >
+            <el-icon class="nav__icon"><component :is="item.icon" /></el-icon>
+            <span class="nav__label">{{ item.label }}</span>
+            <span v-if="item.key === 'student-notifications' && store.unreadCount > 0"
+              class="nav__badge">{{ store.unreadCount > 99 ? '99+' : store.unreadCount }}</span>
+          </router-link>
+        </template>
       </nav>
-
-      <div class="sidebar__footer">
-        <div class="user-mini">
-          <div class="avatar">{{ avatarText }}</div>
-          <div class="user-mini__meta">
-            <strong>{{ user.name || user.username }}</strong>
-            <span>
-              {{ roleLabel(user.role) }}
-              <template v-if="user.className"> · {{ user.className }}</template>
-            </span>
-          </div>
-        </div>
+      <div v-if="canFullscreen" class="sidebar__footer">
+        <button type="button" class="nav__item" @click="toggleFullscreen">
+          <el-icon class="nav__icon"><FullScreen /></el-icon>
+          {{ fullscreen ? '退出全屏' : '全屏展示' }}
+        </button>
       </div>
     </aside>
 
@@ -53,7 +33,7 @@
 
     <div class="main">
       <header class="topbar">
-        <button class="icon-btn menu-btn" aria-label="打开菜单" @click="drawerOpen = true">
+        <button class="icon-btn menu-btn" aria-label="打开菜单" :aria-expanded="drawerOpen" @click="drawerOpen = true">
           <el-icon :size="19"><Expand /></el-icon>
         </button>
 
@@ -64,16 +44,17 @@
         </nav>
 
         <div class="topbar__right">
-          <div v-if="user.role === 'STUDENT' && user.className" class="class-chip">
+          <CourseSwitch v-if="user.role === 'STUDENT'" />
+          <div v-if="user.role === 'STUDENT' && activeClassName" class="class-chip">
             <el-icon><School /></el-icon>
-            {{ user.className }}
+            {{ activeClassName }}
           </div>
 
           <el-popover
             v-if="user.role !== 'ADMIN'"
             v-model:visible="notifyVisible"
             placement="bottom-end"
-            :width="366"
+            width="min(366px, calc(100vw - 20px))"
             trigger="click"
             popper-class="notify-popper"
             @show="loadNotifications"
@@ -245,10 +226,12 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { changePassword } from '@/api/auth'
+import { changePassword, fetchMe } from '@/api/auth'
 import { readAllNotifications, readNotification, fetchNotifications } from '@/api/student'
-import { clearAuth, currentRole, setUnreadCount, store } from '@/store'
+import { clearAuth, currentRole, getToken, setUnreadCount, setUser, store } from '@/store'
 import { fromNow, initials, roleLabel, toList } from '@/utils/format'
+import CourseSwitch from '@/components/CourseSwitch.vue'
+import { useCourse } from '@/composables/useCourse'
 
 const route = useRoute()
 const router = useRouter()
@@ -289,28 +272,29 @@ const passwordRules = {
 
 const MENUS = {
   STUDENT: [
-    { key: 'student-home', path: '/student', label: '学习首页', icon: 'HomeFilled' },
+    { section: '学习空间', key: 'student-home', path: '/student', label: '学习首页', icon: 'HomeFilled' },
     { key: 'student-profile', path: '/student/profile', label: '学习画像', icon: 'DataLine' },
     { key: 'student-path', path: '/student/path', label: '学习路径', icon: 'Guide' },
-    { key: 'student-practice', path: '/student/practice', label: '练习中心', icon: 'EditPen' },
+    { section: '练习与作业', key: 'student-practice', path: '/student/practice', label: '练习中心', icon: 'EditPen' },
+    { key: 'student-assignments', path: '/student/assignments', label: '我的作业', icon: 'Memo' },
     { key: 'student-mistakes', path: '/student/mistakes', label: '错题本', icon: 'Notebook' },
-    { key: 'student-qa', path: '/student/qa', label: '智能答疑', icon: 'ChatDotRound' },
+    { section: '学习助手', key: 'student-qa', path: '/student/qa', label: '智能答疑', icon: 'ChatDotRound' },
     { key: 'student-report', path: '/student/report', label: '学习报告', icon: 'TrendCharts' },
     { key: 'student-notifications', path: '/student/notifications', label: '消息中心', icon: 'Bell' }
   ],
   TEACHER: [
-    { key: 'teacher-dashboard', path: '/teacher', label: '班级看板', icon: 'DataBoard' },
+    { section: '教学空间', key: 'teacher-dashboard', path: '/teacher', label: '班级看板', icon: 'DataBoard' },
     { key: 'teacher-warnings', path: '/teacher/warnings', label: '学业预警', icon: 'Warning' },
-    { key: 'teacher-prep', path: '/teacher/prep', label: '备课助手', icon: 'MagicStick' },
+    { key: 'teacher-students', path: '/teacher/students', label: '学生沟通', icon: 'ChatLineSquare' },
+    { section: '教学管理', key: 'teacher-assignments', path: '/teacher/assignments', label: '作业管理', icon: 'Memo' },
     { key: 'teacher-exercises', path: '/teacher/exercises', label: '题库管理', icon: 'Collection' },
-    { key: 'teacher-assignments', path: '/teacher/assignments', label: '作业管理', icon: 'Memo' },
-    { key: 'teacher-analytics', path: '/teacher/analytics', label: '学情分析', icon: 'PieChart' }
+    { key: 'teacher-analytics', path: '/teacher/analytics', label: '班级对比', icon: 'PieChart' }
   ],
   ADMIN: [
-    { key: 'admin-overview', path: '/admin', label: '平台总览', icon: 'Odometer' },
+    { section: '平台管理', key: 'admin-overview', path: '/admin', label: '平台总览', icon: 'Odometer' },
     { key: 'admin-users', path: '/admin/users', label: '账号管理', icon: 'User' },
     { key: 'admin-courses', path: '/admin/courses', label: '课程与班级', icon: 'School' },
-    { key: 'admin-import', path: '/admin/import', label: '数据导入', icon: 'UploadFilled' },
+    { section: '数据与模型', key: 'admin-import', path: '/admin/import', label: '数据导入', icon: 'UploadFilled' },
     { key: 'admin-data', path: '/admin/data', label: '数据质量', icon: 'DataAnalysis' },
     { key: 'admin-models', path: '/admin/models', label: '模型管理', icon: 'Cpu' },
     { key: 'admin-audit', path: '/admin/audit', label: '审计日志', icon: 'Tickets' },
@@ -318,18 +302,44 @@ const MENUS = {
   ]
 }
 
-const ROLE_SECTION = {
-  STUDENT: '学习空间 · LEARNING',
-  TEACHER: '教学空间 · TEACHING',
-  ADMIN: '平台治理 · ADMINISTRATION'
+const canFullscreen = document.fullscreenEnabled
+const fullscreen = ref(Boolean(document.fullscreenElement))
+
+function syncFullscreen() {
+  fullscreen.value = Boolean(document.fullscreenElement)
+}
+
+async function toggleFullscreen() {
+  drawerOpen.value = false
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    ElMessage.warning('当前浏览器无法切换全屏，请使用浏览器的全屏选项')
+  }
 }
 
 const user = computed(() => store.user || {})
 const menuRole = computed(() => currentRole() || 'STUDENT')
 const menus = computed(() => MENUS[menuRole.value] || [])
-const roleSection = computed(() => ROLE_SECTION[menuRole.value] || '工作台')
 const avatarText = computed(() => user.value.avatarText || initials(user.value.name || user.value.username))
 const hasUnread = computed(() => notifications.value.some((item) => !item.read))
+
+const { course } = useCourse()
+/** 学生端顶栏班级胶囊跟随当前课程，切换课程后同步变化 */
+const activeClassName = computed(() => course.value?.className || user.value.className || '')
+
+/** 启动时刷新一次用户信息：老版本缓存里的 user 可能缺 courses/classes 字段 */
+async function refreshMe() {
+  if (!getToken()) return
+  try {
+    const data = await fetchMe()
+    const fresh = data?.user || data
+    if (fresh?.role) setUser(fresh)
+  } catch {
+    /* 刷新失败不阻塞页面，沿用本地缓存 */
+  }
+}
 
 function goHome() {
   if (menuRole.value) router.push(menus.value[0]?.path || '/')
@@ -467,11 +477,14 @@ watch(
 
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  document.addEventListener('fullscreenchange', syncFullscreen)
   if (menuRole.value !== 'ADMIN') loadNotifications()
+  refreshMe()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
+  document.removeEventListener('fullscreenchange', syncFullscreen)
 })
 </script>
 
@@ -489,154 +502,103 @@ onBeforeUnmount(() => {
   width: var(--sidebar-w);
   display: flex;
   flex-direction: column;
-  color: #fff;
-  background:
-    radial-gradient(120% 60% at 0% 0%, rgba(72, 130, 255, 0.28), transparent 55%),
-    linear-gradient(180deg, #17294b 0%, #111d36 100%);
+  background: #fffdf9;
+  border-right: 1px solid var(--line);
 }
-
 .brand {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 22px 20px 16px;
+  gap: 9px;
+  padding: 0 0 0 22px;
+  height: 78px;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  font-size: 22px;
+  font-weight: 750;
   cursor: pointer;
-  user-select: none;
 }
-.brand__mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, #5b95ff, #2f6feb);
-  box-shadow: 0 6px 16px -6px rgba(47, 111, 235, 0.9);
+.brand b {
+  font: 700 15px 'Trebuchet MS', sans-serif;
+  color: var(--brand);
+  letter-spacing: -.55px;
 }
-.brand__mark svg {
-  width: 23px;
-  height: 23px;
-}
-.brand__text strong {
-  display: block;
-  font-size: 16.5px;
-  letter-spacing: 0.6px;
-  line-height: 1.2;
-}
-.brand__text span {
-  display: block;
-  margin-top: 2px;
-  font-size: 10px;
-  letter-spacing: 2px;
-  color: rgba(255, 255, 255, 0.46);
-  text-transform: uppercase;
-}
-
-.sidebar__section {
-  padding: 6px 22px 10px;
-  font-size: 10.5px;
-  letter-spacing: 1.2px;
-  color: rgba(255, 255, 255, 0.34);
-}
-
 .nav {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 4px 12px 16px;
+  padding: 0 15px 16px;
 }
-.nav::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-}
-.nav__item {
-  position: relative;
+.nav__section {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 41px;
-  padding: 0 12px;
-  border-radius: 9px;
-  color: rgba(230, 239, 255, 0.7);
-  font-size: 13.5px;
-  transition: background 0.18s ease, color 0.18s ease;
+  gap: 14px;
+  color: var(--muted-2);
+  margin: 20px 14px 10px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  font-size: 13px;
+}
+.nav__section:first-child { margin-top: 11px; }
+.nav__section::after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.nav__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 13px;
+  margin: 4px 0;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease;
 }
 .nav__item:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  background: var(--brand-50);
+  color: var(--brand-600);
 }
 .nav__item.is-active {
   color: #fff;
-  background: linear-gradient(90deg, rgba(91, 149, 255, 0.26), rgba(91, 149, 255, 0.06));
+  font-weight: 650;
+  background: linear-gradient(112deg, #e97022, #d65316);
+  box-shadow: 0 5px 12px -4px #d657193b;
 }
-.nav__item.is-active::before {
-  content: '';
-  position: absolute;
-  left: -12px;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: #5b95ff;
-}
-.nav__icon {
-  font-size: 16px;
-  opacity: 0.92;
-}
-.nav__item.is-active .nav__icon {
-  color: #8db6ff;
-}
-.nav__label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.nav__icon { font-size: 20px; }
+.nav__label { flex: 1; }
 .nav__badge {
-  flex: none;
-  min-width: 18px;
-  height: 18px;
+  min-width: 20px;
   padding: 0 5px;
-  border-radius: 999px;
-  background: #f04438;
-  color: #fff;
-  font-size: 10px;
-  line-height: 18px;
+  border-radius: 99px;
   text-align: center;
-  font-weight: 600;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
 }
-
+.is-active .nav__badge { background: white; color: var(--danger); }
 .sidebar__footer {
-  padding: 14px 16px 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  margin: 0 15px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
 }
-.user-mini {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.sidebar__footer .nav__item { font-size: 15px; color: var(--muted); }
+@media (max-height: 740px) {
+  .brand { height: 66px; }
+  .nav__item { height: 40px; }
+  .nav__section { margin-top: 13px; margin-bottom: 5px; }
+  .sidebar__footer { padding: 4px 0; }
 }
-.user-mini__meta {
-  min-width: 0;
-}
-.user-mini__meta strong {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.user-mini__meta span {
-  display: block;
-  font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.45);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .avatar {
   flex: none;
   width: 34px;
@@ -647,12 +609,12 @@ onBeforeUnmount(() => {
   font-size: 13.5px;
   font-weight: 600;
   color: #fff;
-  background: linear-gradient(135deg, #5b95ff, #2f6feb);
+  background: linear-gradient(135deg, #ef8b36, #c24a14);
 }
 .avatar--sm {
-  width: 30px;
-  height: 30px;
-  font-size: 12px;
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
 }
 .avatar--lg {
   width: 52px;
@@ -673,11 +635,12 @@ onBeforeUnmount(() => {
   top: 0;
   z-index: 20;
   height: var(--header-h);
+  flex: none;
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 0 26px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 253, 249, 0.96);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
@@ -686,7 +649,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--muted);
 }
 .breadcrumb__sep {
@@ -714,7 +677,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: var(--brand-50);
   color: var(--brand-700);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -732,7 +695,7 @@ onBeforeUnmount(() => {
   transition: background 0.18s ease, color 0.18s ease;
 }
 .icon-btn:hover {
-  background: #f3f6fc;
+  background: var(--brand-50);
   color: var(--brand);
 }
 .bell-badge {
@@ -764,11 +727,11 @@ onBeforeUnmount(() => {
   transition: background 0.18s ease;
 }
 .user-trigger:hover {
-  background: #f3f6fc;
+  background: var(--brand-50);
 }
 .user-trigger__name {
   max-width: 92px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -776,7 +739,8 @@ onBeforeUnmount(() => {
 }
 .content {
   flex: 1;
-  padding: 24px 26px 44px;
+  min-width: 0;
+  padding: 22px clamp(20px, 2vw, 36px) 44px;
 }
 .menu-btn {
   display: none;
@@ -834,7 +798,7 @@ onBeforeUnmount(() => {
   transition: background 0.16s ease;
 }
 .notify__item:hover {
-  background: #f6f9ff;
+  background: var(--brand-50);
 }
 .notify__dot {
   flex: none;
@@ -842,11 +806,11 @@ onBeforeUnmount(() => {
   height: 7px;
   margin-top: 6px;
   border-radius: 50%;
-  background: #d6dde9;
+  background: var(--line-strong);
 }
 .notify__dot.is-unread {
   background: var(--brand);
-  box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.12);
+  box-shadow: 0 0 0 3px rgba(225, 94, 23, 0.12);
 }
 .notify__body {
   min-width: 0;
@@ -903,9 +867,11 @@ onBeforeUnmount(() => {
   .sidebar {
     transform: translateX(-100%);
     transition: transform 0.26s ease;
-    box-shadow: 24px 0 60px rgba(15, 23, 42, 0.28);
+    visibility: hidden;
   }
   .sidebar--open {
+    visibility: visible;
+    box-shadow: 20px 0 60px #38271433;
     transform: none;
   }
   .sidebar-mask {
@@ -913,7 +879,7 @@ onBeforeUnmount(() => {
     position: fixed;
     inset: 0;
     z-index: 25;
-    background: rgba(15, 23, 42, 0.45);
+    background: rgba(45, 33, 21, 0.4);
     backdrop-filter: blur(1px);
   }
   .main {
@@ -933,7 +899,14 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
-@media (max-width: 520px) {
+@media (max-width: 680px) {
+  .topbar__right { gap: 2px; min-width: 0; }
+  .topbar { padding: 0 10px; }
+  .content { padding: 14px 12px 28px; }
+  .breadcrumb { flex-shrink: 0; font-size: 14px; }
+  .menu-btn { flex-shrink: 0; }
+  .user-trigger { gap: 4px; padding: 0 3px; }
+  .user-trigger :deep(.el-icon) { display: none; }
   .breadcrumb__root,
   .breadcrumb__sep {
     display: none;
@@ -941,5 +914,8 @@ onBeforeUnmount(() => {
   .user-trigger__name {
     display: none;
   }
+}
+@media (max-width: 360px) {
+  .breadcrumb { display: none; }
 }
 </style>

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 
@@ -69,6 +70,14 @@ public class GlobalExceptionHandler {
         }
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResult.fail(ErrorCodes.SYS_ERROR, "服务暂时不可用，请稍后重试", 500));
+    }
+
+    /** 接口路径不存在时回 404，避免前端写错地址时日志里出现一整段 500 堆栈。 */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResult> handleNoResource(NoResourceFoundException e, HttpServletRequest request) {
+        log.warn("路径不存在 {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResult.fail("E-NOT-FOUND", "接口不存在：" + request.getRequestURI(), 404));
     }
 
     private ResponseEntity<ApiResult> badRequest(String code, String message) {

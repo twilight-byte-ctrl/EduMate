@@ -421,7 +421,7 @@ onBeforeUnmount(stopTimer)
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -434,20 +434,22 @@ onBeforeUnmount(stopTimer)
 }
 .ex-stem__title {
   margin-top: 8px;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 650;
   line-height: 1.5;
   color: var(--ink);
 }
 .ex-stem__text {
   margin-top: 6px;
-  font-size: 13.5px;
+  font-size: 16px;
   line-height: 1.85;
   color: var(--ink-2);
   white-space: pre-wrap;
 }
 .ex-options {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 8px;
   margin-top: 16px;
 }
@@ -456,6 +458,11 @@ onBeforeUnmount(stopTimer)
   height: auto;
   width: 100%;
   margin-right: 0;
+}
+.ex-options :deep(.el-radio__label),
+.ex-options :deep(.el-checkbox__label) {
+  min-width: 0;
+  white-space: normal;
 }
 .ex-option {
   display: block;
@@ -467,13 +474,13 @@ onBeforeUnmount(stopTimer)
   background: #fff;
 }
 .ex-option:hover {
-  border-color: #c9d9f7;
-  background: #f9fbff;
+  border-color: var(--brand-200);
+  background: var(--brand-50);
 }
 .ex-option.is-selected {
   border-color: var(--brand);
   background: var(--brand-50);
-  box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.07);
+  box-shadow: 0 0 0 3px rgba(225, 94, 23, 0.07);
 }
 .ex-option__key {
   display: inline-grid;
@@ -482,21 +489,21 @@ onBeforeUnmount(stopTimer)
   height: 20px;
   margin-right: 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--brand);
-  background: #eaf1ff;
+  background: var(--brand-50);
   vertical-align: middle;
 }
 .ex-option__text {
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.6;
   color: var(--ink-2);
   vertical-align: middle;
 }
 .ex-hint-text {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .ex-answer :deep(.el-textarea__inner) {
@@ -513,7 +520,7 @@ onBeforeUnmount(stopTimer)
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #b54708;
 }
@@ -523,7 +530,7 @@ onBeforeUnmount(stopTimer)
 .ex-hint__text,
 .ex-hint__loading {
   margin-top: 5px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.75;
   color: #7a4a0d;
   white-space: pre-wrap;
@@ -548,7 +555,7 @@ onBeforeUnmount(stopTimer)
   margin-top: 14px;
 }
 .ex-result__banner.is-correct {
-  color: #08795a;
+  color: var(--success);
   background: #ecfdf3;
   border: 1px solid #d1fadf;
 }
@@ -566,7 +573,7 @@ onBeforeUnmount(stopTimer)
 }
 .ex-result__banner p {
   margin-top: 3px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.65;
   opacity: 0.9;
 }
@@ -585,7 +592,7 @@ onBeforeUnmount(stopTimer)
 }
 .ex-result__block h4,
 .ex-reco h4 {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 650;
   color: var(--ink);
   margin-bottom: 6px;
@@ -598,11 +605,11 @@ onBeforeUnmount(stopTimer)
 .ex-mastery {
   padding: 11px 12px;
   border-radius: 9px;
-  background: #f8fafd;
-  border: 1px solid #eef2f8;
+  background: var(--surface-2);
+  border: 1px solid var(--bg);
 }
 .ex-mastery__label {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .ex-mastery__values {
@@ -619,12 +626,12 @@ onBeforeUnmount(stopTimer)
   color: #b42318;
 }
 .ex-mastery__values strong.is-up {
-  color: #08795a;
+  color: var(--success);
 }
 .ex-mastery__delta {
   display: inline-block;
   margin-top: 5px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .ex-warning {
@@ -632,9 +639,9 @@ onBeforeUnmount(stopTimer)
   gap: 6px;
   padding: 9px 11px;
   border-radius: 8px;
-  background: #fff6e8;
+  background: var(--warning-soft);
   color: #b54708;
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .ex-warning .el-icon {
@@ -654,12 +661,12 @@ onBeforeUnmount(stopTimer)
   transition: all 0.15s ease;
 }
 .ex-reco__item:hover {
-  border-color: #c9d9f7;
-  background: #f9fbff;
+  border-color: var(--brand-200);
+  background: var(--brand-50);
 }
 .ex-reco__title {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 550;
   color: var(--ink-2);
   overflow: hidden;
@@ -669,11 +676,12 @@ onBeforeUnmount(stopTimer)
 .ex-reco__reason {
   display: block;
   margin-top: 2px;
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 
 @media (max-width: 720px) {
+  .ex-head, .ex-head__meta { flex-wrap: wrap; }
   .ex-result__grid {
     grid-template-columns: minmax(0, 1fr);
   }

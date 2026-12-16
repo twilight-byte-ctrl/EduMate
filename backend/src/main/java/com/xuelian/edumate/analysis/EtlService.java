@@ -68,8 +68,7 @@ public class EtlService {
         int valid = (int) sql.count("SELECT COUNT(*) FROM answer_record WHERE valid_flag = 1");
         mastery.recomputeAll();
         recommend.recomputeSimilarity();
-        List<Long> classIds = sql.rows("SELECT id FROM clazz").stream()
-                .map(r -> Sql.asLong(r.get("id"), 0)).toList();
+        List<Long> classIds = warningService.autoClassIds();
         int warningCount = (int) Sql.asLong(warningService.generate(classIds).get("created"), 0);
 
         Map<String, Object> report = new LinkedHashMap<>();

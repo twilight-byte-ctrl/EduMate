@@ -179,7 +179,7 @@ onMounted(load)
   align-items: flex-start;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1px solid #f2f5fa;
+  border-bottom: 1px solid var(--bg);
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -187,10 +187,10 @@ onMounted(load)
   border-bottom: none;
 }
 .notification-item:hover {
-  background: #f8fafd;
+  background: var(--surface-2);
 }
 .notification-item.is-unread {
-  background: #fbfdff;
+  background: var(--surface-2);
 }
 .notification-item__dot {
   flex: none;
@@ -202,7 +202,7 @@ onMounted(load)
 }
 .notification-item.is-unread .notification-item__dot {
   background: var(--brand);
-  box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.12);
+  box-shadow: 0 0 0 3px rgba(225, 94, 23, 0.12);
 }
 .notification-item__body {
   flex: 1;
@@ -220,12 +220,12 @@ onMounted(load)
 }
 .notification-item__time {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .notification-item__content {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--muted);
 }

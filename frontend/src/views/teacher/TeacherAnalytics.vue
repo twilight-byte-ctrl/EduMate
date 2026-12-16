@@ -1,6 +1,9 @@
 <template>
   <div class="page teacher-analytics">
-    <PageHeader title="学情分析" subtitle="横向对比各班级掌握度与活跃度，定位需要重点关注的班级">
+    <PageHeader
+      title="班级对比"
+      subtitle="比较各班的学习进度，找出共同的薄弱知识点"
+    >
       <template #tag>
         <el-tag effect="plain" round>{{ classes.length }} 个班级</el-tag>
       </template>
@@ -14,7 +17,7 @@
       <div class="compare-card__head">
         <div>
           <h3 class="card__title">班级对比</h3>
-          <p class="card__sub">点击行可查看该班级的详细分布与薄弱知识点</p>
+          <p class="card__sub">同一课程下各班的整体状态；点击行进入该班看板查看学生名单与薄弱知识点明细</p>
         </div>
         <el-tag v-if="!sufficientCount" type="warning" effect="light" size="small">
           部分班级样本不足，指标仅供参考
@@ -25,10 +28,9 @@
         v-loading="loading"
         :data="classRows"
         stripe
-        highlight-current-row
-        :current-row-key="selectedClassId"
-        row-key="classId"
-        @current-change="onRowChange"
+        class="compare-table"
+        empty-text="暂无班级数据，确认已创建班级并导入学生名册"
+        @row-click="openClass"
       >
         <el-table-column label="班级" min-width="180">
           <template #default="{ row }">
@@ -68,60 +70,100 @@
             <span class="mono" :class="{ 'is-warning': (row.weakCount || 0) > 0 }">{{ row.weakCount ?? 0 }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="操作" fixed="right" width="90" align="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click.stop="openClass(row)">看板</el-button>
+          </template>
+        </el-table-column>
         <template #empty>
           <EmptyState compact title="暂无班级数据" description="确认已创建班级并导入学生名册。" />
         </template>
       </el-table>
     </section>
 
-    <div class="detail-grid">
-      <section class="card chart-card">
-        <div class="chart-card__head">
-          <div>
-            <h3 class="card__title">掌握度分布</h3>
-            <p class="card__sub">{{ selectedClassName }} · 按区间统计学生人数</p>
-          </div>
-        </div>
-        <BaseChart :option="distributionOption" :height="290" empty-text="该班级暂无可用的掌握度分布" />
-      </section>
-
-      <section class="card chart-card">
-        <div class="chart-card__head">
-          <div>
-            <h3 class="card__title">薄弱知识点</h3>
-            <p class="card__sub">{{ selectedClassName }} · 掌握度最低的 8 个知识点</p>
-          </div>
-        </div>
-        <BaseChart :option="weakOption" :height="290" empty-text="该班级暂无薄弱知识点数据" />
-      </section>
-    </div>
-
-    <section class="card trend-card">
-      <div class="trend-card__head">
+    <section class="card cross-card">
+      <div class="cross-card__head">
         <div>
-          <h3 class="card__title">掌握度趋势</h3>
-          <p class="card__sub">{{ selectedClassName }} · 近 14 天平均掌握度与作答量</p>
+          <h3 class="card__title">跨班薄弱知识点</h3>
+          <p class="card__sub">按各知识点的平均掌握度升序；点击行跳到该知识点最弱的班级，并在看板自动筛选该知识点</p>
         </div>
+        <el-tag type="info" effect="plain" size="small">只看已评估学生</el-tag>
       </div>
-      <BaseChart :option="trendOption" :height="300" empty-text="暂无趋势数据，需至少两天有效作答记录" />
+      <el-table
+        v-loading="loading"
+        :data="crossKps"
+        stripe
+        class="cross-table"
+        empty-text="暂无足够数据，先让学生完成几次练习"
+        @row-click="openWeakest"
+      >
+        <el-table-column label="知识点" min-width="200">
+          <template #default="{ row }">
+            <div class="kp-cell">
+              <span class="kp-cell__name">{{ row.name }}</span>
+              <span class="muted">{{ row.code }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="平均掌握度" width="180">
+          <template #default="{ row }">
+            <MasteryBar :score="row.mastery" size="sm" />
+          </template>
+        </el-table-column>
+        <el-table-column label="覆盖班级" width="110" align="right">
+          <template #default="{ row }">
+            <span class="num">{{ row.classCount }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="最弱班级" width="170">
+          <template #default="{ row }">
+            <span class="muted">{{ row.weakestClassName }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="最弱掌握度" width="120" align="right">
+          <template #default="{ row }">
+            <span class="num" :class="{ 'is-warning': row.weakestMastery < 0.4 }">
+              {{ pct(row.weakestMastery) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="未掌握人数" width="120" align="right">
+          <template #default="{ row }">
+            <span class="num" :class="{ 'is-warning': row.unmasteredCount > 0 }">{{ row.unmasteredCount }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <section v-if="explain" class="card explain-card">
+      <h3 class="card__title">口径说明</h3>
+      <ul class="explain-list">
+        <li><strong>统计范围</strong>{{ explain.scope }}</li>
+        <li><strong>掌握度</strong>{{ explain.mastery }}</li>
+        <li><strong>活跃</strong>{{ explain.active }}</li>
+      </ul>
+      <p class="explain-tip">
+        本页只做跨班对比；单班的学生名单、掌握度分布、趋势与预警处理请到
+        <router-link to="/teacher" class="explain-link">班级看板</router-link>。
+      </p>
     </section>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { fetchDashboard, fetchTeacherClasses } from '@/api/teacher'
 import { formatNumber, pct, toList, toRatio } from '@/utils/format'
-import { CHART_COLORS, AXIS_STYLE, CHART_TEXT_STYLE } from '@/utils/echarts'
-import BaseChart from '@/components/BaseChart.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import MasteryBar from '@/components/MasteryBar.vue'
 import PageHeader from '@/components/PageHeader.vue'
 
+const router = useRouter()
+
 const loading = ref(false)
 const classes = ref([])
 const dashboards = ref([])
-const selectedClassId = ref('')
 
 const classRows = computed(() =>
   dashboards.value.map((item) => ({
@@ -139,154 +181,72 @@ const classRows = computed(() =>
 
 const sufficientCount = computed(() => classRows.value.filter((item) => item.dataSufficient).length)
 
-const selected = computed(
-  () => dashboards.value.find((item) => String(item.classId) === String(selectedClassId.value)) || dashboards.value[0] || {}
-)
-
-const selectedClassName = computed(() => selected.value.className || '全部班级')
-
-const distributionOption = computed(() => {
-  let distribution = selected.value.distribution
-  let rows = []
-  if (Array.isArray(distribution)) {
-    rows = distribution.map((item) => ({
-      range: item.range || item.label || item.name || '',
-      count: Number(item.count ?? item.value ?? 0)
-    }))
-  } else if (distribution && typeof distribution === 'object') {
-    rows = Object.entries(distribution).map(([range, count]) => ({ range, count: Number(count) || 0 }))
-  }
-  if (!rows.length) return {}
+const explain = computed(() => {
+  const source = dashboards.value[0]?.explain
+  if (!source || typeof source !== 'object') return null
   return {
-    grid: { top: 26, right: 18, bottom: 28, left: 44 },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    xAxis: {
-      type: 'category',
-      data: rows.map((item) => item.range),
-      ...AXIS_STYLE,
-      axisLabel: { ...AXIS_STYLE.axisLabel, fontSize: 11 }
-    },
-    yAxis: { type: 'value', ...AXIS_STYLE, name: '人数', nameTextStyle: { ...CHART_TEXT_STYLE, fontSize: 10 } },
-    series: [
-      {
-        type: 'bar',
-        data: rows.map((item) => item.count),
-        barWidth: '46%',
-        itemStyle: {
-          borderRadius: [6, 6, 0, 0],
-          color: {
-            type: 'linear',
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: '#5b8def' },
-              { offset: 1, color: '#2f6feb' }
-            ]
-          }
-        },
-        label: { show: true, position: 'top', ...CHART_TEXT_STYLE, fontSize: 10 }
-      }
-    ]
+    scope: source.scope || '按当前教师负责的班级统计。',
+    mastery: source.mastery || '掌握度 = 0.3 × 最近 5 次正确率 + 0.7 × 历史掌握度（递推，0～1），未评估学生不计入分母。',
+    active: source.active || '活跃指近 7 天有有效作答的学生。'
   }
 })
 
-const weakOption = computed(() => {
-  const rows = toList(selected.value.weakKps)
-    .map((item) => ({
-      name: item.name || item.kpName || `知识点 ${item.kpId ?? ''}`,
-      mastery: toRatio(item.mastery ?? item.score)
+// 跨班知识点汇总：同一知识点在各班的平均掌握度按已评估人数加权，记录最弱班级
+const crossKps = computed(() => {
+  const map = new Map()
+  dashboards.value.forEach((board) => {
+    toList(board.knowledgePoints).forEach((kp) => {
+      const evaluated = Number(kp.evaluated ?? 0)
+      if (!evaluated) return
+      const kpId = kp.kpId ?? kp.id
+      const mastery = toRatio(kp.avgMastery ?? kp.mastery ?? kp.avgScore)
+      const entry = map.get(kpId) || {
+        kpId,
+        name: kp.name || kp.kpName || '未命名知识点',
+        code: kp.code || '',
+        weighted: 0,
+        evaluated: 0,
+        classCount: 0,
+        unmasteredCount: 0,
+        weakestClassId: board.classId,
+        weakestClassName: board.className,
+        weakestMastery: mastery
+      }
+      entry.weighted += mastery * evaluated
+      entry.evaluated += evaluated
+      entry.classCount += 1
+      entry.unmasteredCount += Number(kp.unmasteredCount ?? 0)
+      if (mastery < entry.weakestMastery) {
+        entry.weakestMastery = mastery
+        entry.weakestClassName = board.className
+        entry.weakestClassId = board.classId
+      }
+      map.set(kpId, entry)
+    })
+  })
+  return [...map.values()]
+    .map((entry) => ({
+      ...entry,
+      mastery: entry.evaluated ? entry.weighted / entry.evaluated : 0
     }))
     .sort((a, b) => a.mastery - b.mastery)
-    .slice(0, 8)
-    .reverse()
-  if (!rows.length) return {}
-  return {
-    grid: { top: 16, right: 44, bottom: 22, left: 110 },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-      valueFormatter: (value) => `${Math.round(value * 100)}%`
-    },
-    xAxis: {
-      type: 'value',
-      max: 1,
-      ...AXIS_STYLE,
-      axisLabel: { ...AXIS_STYLE.axisLabel, formatter: (value) => `${Math.round(value * 100)}%` }
-    },
-    yAxis: {
-      type: 'category',
-      data: rows.map((item) => item.name),
-      ...AXIS_STYLE,
-      axisLabel: { ...AXIS_STYLE.axisLabel, fontSize: 10.5, width: 96, overflow: 'truncate' }
-    },
-    series: [
-      {
-        type: 'bar',
-        data: rows.map((item) => item.mastery),
-        barWidth: '52%',
-        itemStyle: {
-          borderRadius: [0, 5, 5, 0],
-          color: (params) => (params.value < 0.4 ? '#ef6a6a' : params.value < 0.7 ? '#f0b13f' : '#4f9bea')
-        },
-        label: {
-          show: true,
-          position: 'right',
-          ...CHART_TEXT_STYLE,
-          fontSize: 10,
-          formatter: (params) => `${Math.round(params.value * 100)}%`
-        }
-      }
-    ]
-  }
+    .slice(0, 10)
 })
 
-const trendOption = computed(() => {
-  const rows = toList(selected.value.trend)
-  if (!rows.length) return {}
-  return {
-    grid: { top: 34, right: 44, bottom: 26, left: 46 },
-    tooltip: { trigger: 'axis' },
-    legend: { right: 6, top: 0, itemWidth: 10, itemHeight: 8, textStyle: { ...CHART_TEXT_STYLE, fontSize: 10.5 } },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: rows.map((item) => String(item.date || '').slice(5)),
-      ...AXIS_STYLE
-    },
-    yAxis: [
-      {
-        type: 'value',
-        max: 1,
-        ...AXIS_STYLE,
-        axisLabel: { ...AXIS_STYLE.axisLabel, formatter: (value) => `${Math.round(value * 100)}%` }
-      },
-      { type: 'value', ...AXIS_STYLE, splitLine: { show: false } }
-    ],
-    series: [
-      {
-        name: '平均掌握度',
-        type: 'line',
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 5,
-        data: rows.map((item) => toRatio(item.avgMastery ?? item.mastery)),
-        lineStyle: { width: 2.4, color: CHART_COLORS[0] },
-        itemStyle: { color: CHART_COLORS[0] },
-        areaStyle: { color: 'rgba(47,111,235,0.10)' }
-      },
-      {
-        name: '作答量',
-        type: 'bar',
-        yAxisIndex: 1,
-        barWidth: '34%',
-        data: rows.map((item) => Number(item.answers ?? 0)),
-        itemStyle: { color: 'rgba(91,141,239,0.26)', borderRadius: [4, 4, 0, 0] }
-      }
-    ]
+function openClass(row) {
+  if (!row?.classId) return
+  router.push({ path: '/teacher', query: { classId: row.classId } })
+}
+
+function openWeakest(row) {
+  const query = {}
+  if (row.weakestClassId) query.classId = row.weakestClassId
+  if (row.kpId != null) {
+    query.kpId = row.kpId
+    query.kpName = row.name
   }
-})
+  router.push({ path: '/teacher', query })
+}
 
 function normalizeClass(item, index) {
   return {
@@ -315,29 +275,19 @@ async function loadAll() {
           medianMastery: raw.medianMastery,
           activeRate: raw.activeRate,
           weekAnswers: raw.weekAnswers,
-          distribution: raw.distribution,
           weakKps: raw.weakKps,
-          trend: raw.trend,
+          knowledgePoints: raw.knowledgePoints,
+          explain: raw.explain,
           dataSufficient: raw.dataSufficient
         }
       })
       .filter(Boolean)
-    if (dashboards.value.length) {
-      const currentExists = dashboards.value.some(
-        (item) => String(item.classId) === String(selectedClassId.value)
-      )
-      if (!currentExists) selectedClassId.value = dashboards.value[0].classId
-    }
   } catch {
     classes.value = []
     dashboards.value = []
   } finally {
     loading.value = false
   }
-}
-
-function onRowChange(row) {
-  if (row) selectedClassId.value = row.classId
 }
 
 onMounted(loadAll)
@@ -357,6 +307,9 @@ onMounted(loadAll)
   padding: 15px 16px;
   border-bottom: 1px solid var(--line);
 }
+.compare-table :deep(.el-table__row) {
+  cursor: pointer;
+}
 .class-cell {
   display: flex;
   align-items: center;
@@ -368,31 +321,75 @@ onMounted(loadAll)
 }
 .mono {
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 13px;
 }
 .is-warning {
   color: var(--warning);
   font-weight: 600;
 }
-.detail-grid {
+.cross-card {
+  padding: 0;
+  overflow: hidden;
+}
+.cross-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.cross-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+.kp-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.kp-cell__name {
+  font-weight: 600;
+  color: var(--ink);
+}
+.kp-cell .muted {
+  font-size: 13px;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+}
+.explain-card {
+  margin-top: 14px;
+  padding: 16px 17px;
+}
+.explain-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 14px;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
 }
-.chart-card {
-  padding: 16px 17px;
+.explain-list strong {
+  color: var(--ink);
+  margin-right: 6px;
 }
-.chart-card__head,
-.trend-card__head {
-  margin-bottom: 6px;
+.explain-tip {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
 }
-.trend-card {
-  padding: 16px 17px;
+.explain-link {
+  color: var(--brand);
+  text-decoration: none;
+  font-weight: 600;
 }
-@media (max-width: 1024px) {
-  .detail-grid {
-    grid-template-columns: 1fr;
-  }
+.explain-link:hover {
+  text-decoration: underline;
 }
 </style>

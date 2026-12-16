@@ -1,6 +1,7 @@
 package com.xuelian.edumate.analysis;
 
 import com.xuelian.edumate.common.Sql;
+import com.xuelian.edumate.meta.EnrollmentService;
 import com.xuelian.edumate.meta.MetaService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,11 +27,13 @@ public class RecommendService {
     private final Sql sql;
     private final MasteryService mastery;
     private final MetaService meta;
+    private final EnrollmentService enrollment;
 
-    public RecommendService(Sql sql, MasteryService mastery, MetaService meta) {
+    public RecommendService(Sql sql, MasteryService mastery, MetaService meta, EnrollmentService enrollment) {
         this.sql = sql;
         this.mastery = mastery;
         this.meta = meta;
+        this.enrollment = enrollment;
     }
 
     /** 全量重算题目相似度（ETL 任务调用）。 */
@@ -131,6 +134,10 @@ public class RecommendService {
     }
 
     public Map<String, Object> recommend(long studentId, int count) {
+        return recommend(studentId, count, null);
+    }
+
+    public Map<String, Object> recommend(long studentId, int count, Long courseIdArg) {
         int limit = Math.min(20, Math.max(1, count));
         List<Map<String, Object>> answeredRows = sql.rows("""
                 SELECT DISTINCT a.exercise_id FROM answer_record a WHERE a.student_id = ? AND a.valid_flag = 1
@@ -140,12 +147,13 @@ public class RecommendService {
         int interactions = answered.size();
         boolean coldStart = interactions < 5;
 
-        Map<String, Object> student = sql.row("SELECT s.class_id, c.course_id FROM student s JOIN clazz c ON c.id = s.class_id WHERE s.id = ?", studentId);
+        Map<String, Object> student = sql.row("SELECT c.name AS class_name FROM student s LEFT JOIN clazz c ON c.id = s.class_id WHERE s.id = ?", studentId);
         if (student == null) {
             return Map.of("strategy", "WEAK", "coldStart", true, "items", List.of());
         }
-        long courseId = Sql.asLong(student.get("courseId"), 0);
-        long classId = Sql.asLong(student.get("classId"), 0);
+        EnrollmentService.Enrollment enrollment = this.enrollment.resolve(studentId, courseIdArg);
+        long courseId = enrollment.courseId();
+        long classId = enrollment.classId();
         Map<Long, Double> masteryMap = new LinkedHashMap<>();
         mastery.masteryOf(studentId).forEach((k, v) -> masteryMap.put(k, Sql.asDouble(v.get("score"), 0)));
 
@@ -262,6 +270,7 @@ public class RecommendService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("strategy", coldStart ? "WEAK" : "CF");
         data.put("coldStart", coldStart);
+        data.put("course", enrollment.toMap());
         data.put("items", result);
         return data;
     }

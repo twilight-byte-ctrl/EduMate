@@ -133,8 +133,8 @@ const datasets = [
     label: '作答明细',
     desc: '逐题记录学生的作答行为与判定结果，适合分析题目质量',
     icon: 'EditPen',
-    color: '#2f6feb',
-    bg: '#eef4ff',
+    color: '#e26925',
+    bg: '#fff0dd',
     fields: ['学号 / 姓名 / 班级', '题目编号 / 题干摘要', '学生答案 / 正确答案', '是否正确 / 作答时长', '作答时间']
   },
   {
@@ -142,8 +142,8 @@ const datasets = [
     label: '掌握度快照',
     desc: '学生 × 知识点的最新掌握度、状态与练习次数',
     icon: 'DataAnalysis',
-    color: '#22b07d',
-    bg: '#e9f8f1',
+    color: '#268c72',
+    bg: '#e7f5ef',
     fields: ['学号 / 姓名 / 班级', '知识点名称 / 编号', '掌握度分值 / 状态', '作答次数 / 正确率', '最近练习时间']
   },
   {
@@ -151,8 +151,8 @@ const datasets = [
     label: '预警记录',
     desc: '预警学生、触发原因与教师的跟进处理情况',
     icon: 'Warning',
-    color: '#e6a23c',
-    bg: '#fdf4e6',
+    color: '#d99420',
+    bg: '#fff2d6',
     fields: ['学号 / 姓名 / 班级', '预警级别 / 触发原因', '关联知识点', '处理状态 / 备注', '触发时间']
   }
 ]
@@ -247,7 +247,7 @@ onMounted(load)
   flex-wrap: wrap;
 }
 .filter-row__hint {
-  font-size: 11.5px;
+  font-size: 13px;
 }
 .export-grid {
   display: grid;
@@ -280,7 +280,7 @@ onMounted(load)
 }
 .export-card__title p {
   margin: 3px 0 0;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.6;
 }
@@ -290,7 +290,7 @@ onMounted(load)
   list-style: none;
   display: grid;
   gap: 6px;
-  background: #fbfcfe;
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 9px;
   flex: 1;
@@ -299,7 +299,7 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: #55627a;
 }
 .export-card__dot {
@@ -337,13 +337,13 @@ onMounted(load)
 }
 .tip-item strong {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink);
   margin-bottom: 4px;
 }
 .tip-item p {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.7;
 }

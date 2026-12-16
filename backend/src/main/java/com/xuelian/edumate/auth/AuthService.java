@@ -6,6 +6,7 @@ import com.xuelian.edumate.common.CurrentUser;
 import com.xuelian.edumate.common.ErrorCodes;
 import com.xuelian.edumate.common.JwtService;
 import com.xuelian.edumate.common.Sql;
+import com.xuelian.edumate.meta.EnrollmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,12 +25,15 @@ public class AuthService {
     private final BCryptPasswordEncoder encoder;
     private final JwtService jwtService;
     private final AuditService auditService;
+    private final EnrollmentService enrollment;
 
-    public AuthService(Sql sql, BCryptPasswordEncoder encoder, JwtService jwtService, AuditService auditService) {
+    public AuthService(Sql sql, BCryptPasswordEncoder encoder, JwtService jwtService,
+                       AuditService auditService, EnrollmentService enrollment) {
         this.sql = sql;
         this.encoder = encoder;
         this.jwtService = jwtService;
         this.auditService = auditService;
+        this.enrollment = enrollment;
     }
 
     public Map<String, Object> login(AuthDtos.LoginRequest request) {
@@ -132,12 +136,14 @@ public class AuthService {
                         WHERE s.user_id = ?
                         """, userId);
                 if (st != null) {
-                    u.put("studentId", st.get("id"));
+                    long studentId = Sql.asLong(st.get("id"), 0);
+                    u.put("studentId", studentId);
                     u.put("studentNo", st.get("studentNo"));
                     u.put("classId", st.get("classId"));
                     u.put("className", st.get("className"));
                     u.put("courseId", st.get("courseId"));
                     u.put("courseName", st.get("courseName"));
+                    u.put("courses", enrollment.courseOptions(studentId));
                 }
             }
             case "TEACHER" -> {

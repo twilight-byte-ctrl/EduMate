@@ -6,10 +6,9 @@
           <el-option v-for="item in classes" :key="item.id" :label="item.name" :value="item.id" />
         </el-select>
       </template>
-      <el-button type="primary" :disabled="!classId" :loading="generating" @click="batchGenerate">
-        <el-icon><MagicStick /></el-icon>
-        批量生成
-      </el-button>
+      <el-tag v-if="rulesDirty" class="rules-dirty__tag" type="warning" effect="light" round>
+        规则有未保存修改
+      </el-tag>
       <el-button :disabled="!classId" :loading="exporting" @click="exportCsv">
         <el-icon><Download /></el-icon>
         导出 CSV
@@ -27,24 +26,57 @@
         <el-form label-position="top" class="rules-form" @submit.prevent>
           <el-form-item label="掌握度低于">
             <div class="rules-form__row">
-              <el-slider v-model="rules.masteryThreshold" :min="0.2" :max="0.9" :step="0.05" class="rules-form__slider" />
+              <el-slider
+                v-model="rules.masteryThreshold"
+                :min="0.2"
+                :max="0.9"
+                :step="0.05"
+                :show-tooltip="false"
+                class="rules-form__slider"
+              />
               <span class="rules-form__value">{{ Math.round(rules.masteryThreshold * 100) }}%</span>
             </div>
+            <div class="rules-form__hint">
+              低于 {{ Math.round(rules.masteryThreshold * 100) }}% 记为中风险；低于
+              {{ Math.round(highLineOf(rules.masteryThreshold) * 100) }}% 记为高风险（保存后生效）
+            </div>
+            <div v-if="rulesDirty" class="rules-form__dirty">
+              当前生效：阈值 {{ Math.round(savedRules.masteryThreshold * 100) }}%，高风险线
+              {{ Math.round(highLineOf(savedRules.masteryThreshold) * 100) }}%。上方的
+              {{ Math.round(rules.masteryThreshold * 100) }}% 还没有保存，点「保存并重算」后才会按新阈值重算。
+            </div>
           </el-form-item>
-          <el-form-item label="连续未交作业次数">
-            <el-input-number v-model="rules.consecutiveMisses" :min="1" :max="10" size="small" />
-            <span class="rules-form__hint">次及以上</span>
+          <el-form-item label="连续未交作业">
+            <div class="rules-form__row">
+              <el-input-number v-model="rules.missingHomeworkCount" :min="0" :max="20" size="small" />
+              <span class="rules-form__hint">次及以上触发预警（0 = 不按作业判断）</span>
+            </div>
           </el-form-item>
           <el-form-item label="自动生成">
-            <el-switch v-model="rules.autoGenerate" active-text="每日自动检测" />
+            <el-switch v-model="rules.autoGenerate" active-text="每次进入/每日自动重算" />
           </el-form-item>
           <el-button type="primary" plain :loading="savingRules" :disabled="!classId" @click="saveRules">
-            保存规则
+            保存并重算
           </el-button>
         </el-form>
         <div class="rules-tip">
-          规则保存后仅影响后续生成的预警记录，历史记录不受影响。当前后端规则字段未在契约中细化，
-          这里按「掌握度阈值 / 连续未交次数 / 自动生成」提交。
+          点「保存并重算」会立即按当前规则重扫本班：不满足条件的记录自动解除，条件变化的记录只刷新等级与原因
+          （已联系的记录不会被改回未联系）；规则没改也可以点，用于学生新作答、作业过期后的重新扫描。
+          学生掌握度回到阈值以上时，系统也会自动解除对应预警，不需要人工点解除。
+        </div>
+        <div v-if="stats" class="rules-stats">
+          <div class="rules-stats__item">
+            <span>未联系</span><strong>{{ stats.pending }}</strong>
+          </div>
+          <div class="rules-stats__item">
+            <span>已联系</span><strong>{{ stats.contacted }}</strong>
+          </div>
+          <div class="rules-stats__item">
+            <span>已解除</span><strong>{{ stats.resolved }}</strong>
+          </div>
+          <div class="rules-stats__item rules-stats__item--high">
+            <span>高风险</span><strong>{{ stats.high }}</strong>
+          </div>
         </div>
       </section>
 
@@ -57,13 +89,12 @@
               <el-option label="低" value="LOW" />
             </el-select>
             <el-select v-model="filters.status" placeholder="处理状态" clearable class="filter-select" @change="reload">
-              <el-option
-                v-for="(meta, key) in WARNING_STATUS_META"
-                :key="key"
-                :label="meta.label"
-                :value="key"
-              />
+              <el-option label="未解除" value="OPEN" />
+              <el-option label="未联系" value="PENDING" />
+              <el-option label="已联系" value="CONTACTED" />
+              <el-option label="已解除" value="RESOLVED" />
             </el-select>
+            <span class="warnings-card__hint muted">学生达标后自动解除预警</span>
           </div>
           <el-button :loading="loading" @click="load">
             <el-icon><Refresh /></el-icon>
@@ -112,7 +143,7 @@
               <span class="muted note-text">{{ row.note || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="92" align="right">
+          <el-table-column label="操作" fixed="right" width="92" align="right">
             <template #default="{ row }">
               <el-button text type="primary" size="small" @click="openHandle(row)">处理</el-button>
             </template>
@@ -140,52 +171,64 @@
       </section>
     </div>
 
-    <el-dialog v-model="handleVisible" title="处理预警" width="420px">
+    <el-dialog v-model="handleVisible" title="处理预警" width="460px">
       <div v-if="activeRow" class="handle-meta">
         <span class="handle-meta__name">{{ activeRow.studentName }}</span>
         <el-tag :type="warningLevelMeta(activeRow.level).type" size="small" effect="light">
           {{ warningLevelMeta(activeRow.level).label }}级预警
         </el-tag>
+        <el-tag v-if="activeRow.status === 'CONTACTED'" type="success" size="small" effect="plain">
+          已联系
+        </el-tag>
       </div>
       <el-form label-position="top">
-        <el-form-item label="处理状态">
-          <el-radio-group v-model="handleForm.status">
-            <el-radio-button value="PENDING">待处理</el-radio-button>
-            <el-radio-button value="FOLLOWED">已关注</el-radio-button>
-            <el-radio-button value="CONTACTED">已联系</el-radio-button>
-            <el-radio-button value="RESOLVED">已解除</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="跟进备注">
+        <el-form-item>
+          <template #label>
+            <span class="message-label">
+              <span>发送给学生的消息</span>
+              <el-button text type="primary" size="small" :loading="drafting" @click="generateMessage">
+                {{ handleForm.message ? '换一版' : 'AI 帮我写' }}
+              </el-button>
+            </span>
+          </template>
           <el-input
-            v-model="handleForm.note"
+            v-model="handleForm.message"
             type="textarea"
-            :rows="3"
+            :rows="4"
             maxlength="200"
             show-word-limit
-            placeholder="例如：已电话沟通，学生承诺本周补齐作业"
+            placeholder="例如：这周《排序》章节掌握度偏低，建议今天完成 3 道基础练习，做完回我一条消息"
           />
+          <div class="rules-form__hint">
+            消息会推送到学生端「消息中心」；学生按建议练习、掌握度回到阈值以上后，这条预警会自动解除。
+          </div>
+        </el-form-item>
+        <el-form-item v-if="activeRow && activeRow.note" label="上次联系内容">
+          <span class="muted">{{ activeRow.note }}</span>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="handleVisible = false">取消</el-button>
-        <el-button type="primary" :loading="handling" @click="submitHandle">保存</el-button>
+        <el-button type="primary" :loading="handling" @click="submitContact">
+          发送消息并标记已联系
+        </el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import {
+  contactWarning,
+  draftWarningMessage,
   exportWarnings,
   fetchTeacherClasses,
   fetchWarnings,
   fetchWarningRules,
-  generateWarnings,
-  saveWarningRules,
-  updateWarning
+  fetchWarningStats,
+  saveWarningRules
 } from '@/api/teacher'
 import {
   downloadBlob,
@@ -194,7 +237,6 @@ import {
   initials,
   toList,
   toTotal,
-  WARNING_STATUS_META,
   warningLevelMeta,
   warningStatusMeta
 } from '@/utils/format'
@@ -206,21 +248,34 @@ const classId = ref(null)
 const loading = ref(false)
 const rulesLoading = ref(false)
 const savingRules = ref(false)
-const generating = ref(false)
 const exporting = ref(false)
 
-const filters = reactive({ level: '', status: '' })
+const filters = reactive({ level: '', status: 'OPEN' })
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 10
 
-const rules = reactive({ masteryThreshold: 0.6, consecutiveMisses: 3, autoGenerate: false })
+const rules = reactive({ masteryThreshold: 0.6, missingHomeworkCount: 3, autoGenerate: false })
+// 当前已保存（生效）的规则：用于区分「滑块上的临时值」与「真正参与重算的值」
+const savedRules = reactive({ masteryThreshold: 0.4, missingHomeworkCount: 2, autoGenerate: true })
+const stats = ref(null)
+
+function highLineOf(threshold) {
+  return Math.max(0.15, Number(threshold || 0) - 0.1)
+}
+
+const rulesDirty = computed(() =>
+  Math.abs(Number(rules.masteryThreshold) - Number(savedRules.masteryThreshold)) > 0.001 ||
+  Number(rules.missingHomeworkCount) !== Number(savedRules.missingHomeworkCount) ||
+  Boolean(rules.autoGenerate) !== Boolean(savedRules.autoGenerate)
+)
 
 const handleVisible = ref(false)
 const activeRow = ref(null)
 const handling = ref(false)
-const handleForm = reactive({ status: 'FOLLOWED', note: '' })
+const drafting = ref(false)
+const handleForm = reactive({ message: '' })
 
 function normalizeWarning(item) {
   const level = String(item.level || item.warningLevel || 'MEDIUM').toUpperCase()
@@ -296,14 +351,34 @@ async function loadRules() {
         const n = Number(threshold)
         rules.masteryThreshold = n > 1 ? Math.min(0.9, n / 100) : n
       }
-      const misses = data.consecutiveMisses ?? data.missedCount ?? data.missCount
-      if (misses !== undefined && misses !== null) rules.consecutiveMisses = Number(misses)
+      const misses = data.missingHomeworkCount ?? data.consecutiveMisses ?? data.missedCount
+      if (misses !== undefined && misses !== null) rules.missingHomeworkCount = Number(misses)
       if (data.autoGenerate !== undefined) rules.autoGenerate = Boolean(data.autoGenerate)
+      savedRules.masteryThreshold = Number(rules.masteryThreshold)
+      savedRules.missingHomeworkCount = Number(rules.missingHomeworkCount)
+      savedRules.autoGenerate = Boolean(rules.autoGenerate)
     }
   } catch {
     /* 使用默认值 */
   } finally {
     rulesLoading.value = false
+  }
+  loadStats()
+}
+
+async function loadStats() {
+  try {
+    const data = await fetchWarningStats(classId.value)
+    stats.value = {
+      high: Number(data?.high ?? 0),
+      medium: Number(data?.medium ?? 0),
+      low: Number(data?.low ?? 0),
+      pending: Number(data?.pending ?? 0),
+      contacted: Number(data?.contacted ?? 0),
+      resolved: Number(data?.resolved ?? 0)
+    }
+  } catch {
+    stats.value = null
   }
 }
 
@@ -314,42 +389,32 @@ async function saveRules() {
   }
   savingRules.value = true
   try {
-    await saveWarningRules(classId.value, {
+    const result = await saveWarningRules(classId.value, {
       masteryThreshold: Number(rules.masteryThreshold),
-      consecutiveMisses: Number(rules.consecutiveMisses),
+      missingHomeworkCount: Number(rules.missingHomeworkCount),
       autoGenerate: Boolean(rules.autoGenerate)
     })
-    ElMessage.success('预警规则已保存')
+    savedRules.masteryThreshold = Number(rules.masteryThreshold)
+    savedRules.missingHomeworkCount = Number(rules.missingHomeworkCount)
+    savedRules.autoGenerate = Boolean(rules.autoGenerate)
+    const created = Number(result?.created ?? 0)
+    const updated = Number(result?.updated ?? 0)
+    const resolved = Number(result?.resolved ?? 0)
+    if (result && created + updated + resolved === 0) {
+      ElMessage.info(
+        `规则已保存，扫描 ${result.scanned ?? 0} 人：按当前规则没有新增或变更的预警（现有记录已与最新掌握度一致）`
+      )
+    } else {
+      ElMessage.success(
+        `规则已保存并重算：扫描 ${result?.scanned ?? '—'} 人，新增 ${created} 条，更新 ${updated} 条，解除 ${resolved} 条`
+      )
+    }
+    reload()
+    loadStats()
   } catch {
     /* 拦截器提示 */
   } finally {
     savingRules.value = false
-  }
-}
-
-async function batchGenerate() {
-  if (!classId.value) {
-    ElMessage.warning('请先选择班级')
-    return
-  }
-  try {
-    await ElMessageBox.confirm(
-      '将按当前规则扫描班级学生并生成预警记录，是否继续？',
-      '批量生成预警',
-      { type: 'warning', confirmButtonText: '开始生成', cancelButtonText: '取消' }
-    )
-  } catch {
-    return
-  }
-  generating.value = true
-  try {
-    await generateWarnings(classId.value)
-    ElMessage.success('批量生成完成')
-    reload()
-  } catch {
-    ElMessage.warning('后端暂未提供批量生成接口（POST /teacher/warnings/generate），请先手动触发或补充接口')
-  } finally {
-    generating.value = false
   }
 }
 
@@ -369,24 +434,44 @@ async function exportCsv() {
 
 function openHandle(row) {
   activeRow.value = row
-  handleForm.status = ['PENDING', 'FOLLOWED', 'CONTACTED', 'RESOLVED'].includes(row.status)
-    ? row.status
-    : 'FOLLOWED'
-  handleForm.note = row.note || ''
+  handleForm.message = ''
   handleVisible.value = true
+  generateMessage()
 }
 
-async function submitHandle() {
+/** 一键让大模型根据预警原因写一条给学生看的提醒；失败时后端回退模板。 */
+async function generateMessage() {
   if (!activeRow.value) return
+  drafting.value = true
+  try {
+    const data = await draftWarningMessage(activeRow.value.id)
+    if (data?.message) handleForm.message = data.message
+    if (data?.degraded) ElMessage.info('大模型暂时不可用，已填入模板文案，可直接改完发送')
+  } catch {
+    /* 拦截器提示 */
+  } finally {
+    drafting.value = false
+  }
+}
+
+async function submitContact() {
+  if (!activeRow.value) return
+  const message = handleForm.message.trim()
+  if (!message) {
+    ElMessage.warning('请先写一条要发给学生的消息')
+    return
+  }
   handling.value = true
   try {
-    await updateWarning(activeRow.value.id, {
-      status: handleForm.status,
-      note: handleForm.note
-    })
-    ElMessage.success('预警状态已更新')
+    const result = await contactWarning(activeRow.value.id, message)
+    ElMessage.success(
+      result?.notified
+        ? '消息已发送到学生端消息中心，预警标记为「已联系」'
+        : '预警已标记为「已联系」'
+    )
     handleVisible.value = false
-    load()
+    reload()
+    loadStats()
   } catch {
     /* 拦截器提示 */
   } finally {
@@ -424,7 +509,7 @@ onMounted(loadClasses)
   flex: 1;
 }
 .rules-form__value {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   color: var(--brand);
   font-variant-numeric: tabular-nums;
@@ -433,18 +518,72 @@ onMounted(loadClasses)
 }
 .rules-form__hint {
   margin-left: 8px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted-2);
+}
+.message-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+.rules-form__dirty {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff8ec;
+  border: 1px solid #f7e2b8;
+  color: #8a5a12;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.rules-dirty__tag {
+  margin-right: 4px;
+}
+.rules-dirty__tag :deep(.el-tag__content) {
+  font-size: 13px;
 }
 .rules-tip {
   margin-top: 14px;
   padding: 10px 11px;
   border-radius: 9px;
-  background: #f8fafd;
+  background: var(--surface-2);
   border: 1px dashed #e3eaf5;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.75;
   color: var(--muted-2);
+}
+.rules-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.rules-stats__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--muted);
+}
+.rules-stats__item strong {
+  font-size: 13px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.rules-stats__item--high strong {
+  color: var(--danger);
+}
+.rules-stats__item--medium strong {
+  color: var(--warning);
+}
+.rules-stats__item--low strong {
+  color: var(--brand);
 }
 .warnings-card {
   padding: 0;
@@ -463,6 +602,10 @@ onMounted(loadClasses)
   display: flex;
   gap: 9px;
   flex-wrap: wrap;
+  align-items: center;
+}
+.warnings-card__hint {
+  font-size: 13px;
 }
 .filter-select {
   width: 130px;
@@ -486,24 +629,24 @@ onMounted(loadClasses)
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 650;
   color: #fff;
-  background: linear-gradient(135deg, #4d86ff, #2f6feb);
+  background: linear-gradient(135deg, var(--brand), var(--brand));
   flex: none;
 }
 .student-cell__name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.3;
 }
 .student-cell__no {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .reason-text {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: #4b5565;
   display: -webkit-box;
@@ -512,7 +655,7 @@ onMounted(loadClasses)
   overflow: hidden;
 }
 .note-text {
-  font-size: 11.5px;
+  font-size: 13px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

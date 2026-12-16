@@ -414,6 +414,73 @@ public class ImportService {
         return rows;
     }
 
+    /**
+     * 教师端题库批量上传：读取 CSV/Excel 并转换成题目行（不落库，由 ExerciseService 逐行校验入库）。
+     * 支持中文表头「题干/题型/选项/答案/解析/难度/知识点编码/标题」，也接受对应英文字段。
+     */
+    public List<Map<String, Object>> exerciseRows(MultipartFile file, long courseId) {
+        if (file == null || file.isEmpty()) {
+            throw BizException.badRequest("E-ADM-002", "请选择要上传的文件");
+        }
+        String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        List<Map<String, String>> rows = name.endsWith(".xlsx") || name.endsWith(".xls")
+                ? readExcel(file) : readCsv(file);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map<String, String> row : rows) {
+            String stem = optional(row, "题干", "stem");
+            String answer = optional(row, "答案", "answer");
+            if (stem.isBlank() && answer.isBlank() && optional(row, "题型", "type").isBlank()) {
+                continue; // 跳过空行
+            }
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("stem", stem);
+            body.put("title", optional(row, "标题", "title"));
+            body.put("answer", answer);
+            body.put("solution", optional(row, "解析", "solution"));
+            String type = optional(row, "题型", "type");
+            if (!type.isBlank()) {
+                body.put("type", type.trim().toUpperCase(Locale.ROOT));
+            }
+            String options = optional(row, "选项", "options");
+            if (!options.isBlank()) {
+                body.put("options", parseOptions(options));
+            }
+            String difficulty = optional(row, "难度", "difficulty");
+            if (!difficulty.isBlank()) {
+                try {
+                    body.put("difficulty", Double.parseDouble(difficulty.trim()));
+                } catch (NumberFormatException ignored) {
+                    // 非法难度交给逐行校验反馈，而不是让整批失败
+                }
+            }
+            String kpCode = optional(row, "知识点编码", "kpCode", "知识点");
+            List<Long> kpIds = new ArrayList<>();
+            if (!kpCode.isBlank()) {
+                for (String code : kpCode.split("[,，;；]")) {
+                    Map<String, Object> kp = sql.row("SELECT id FROM knowledge_point WHERE code = ? AND course_id = ?",
+                            code.trim(), courseId);
+                    if (kp != null) {
+                        kpIds.add(Sql.asLong(kp.get("id"), 0));
+                    }
+                }
+            } else {
+                Map<String, Object> kp = sql.row("SELECT id FROM knowledge_point WHERE name = ? AND course_id = ?",
+                        optional(row, "知识点名称", "kpName"), courseId);
+                if (kp != null) {
+                    kpIds.add(Sql.asLong(kp.get("id"), 0));
+                }
+            }
+            if (!kpIds.isEmpty()) {
+                body.put("kpIds", kpIds);
+            }
+            result.add(body);
+        }
+        if (result.isEmpty()) {
+            throw BizException.badRequest("E-ADM-002", "文件中没有有效数据行，请检查表头是否为：题干,题型,选项,答案,解析,难度,知识点编码");
+        }
+        return result;
+    }
+
     public Map<String, Object> tasks(String type, int page, int size) {
         String where = type == null || type.isBlank() ? "" : " WHERE type = '" + type.replace("'", "") + "'";
         List<Map<String, Object>> items = sql.rows("SELECT * FROM import_task" + where

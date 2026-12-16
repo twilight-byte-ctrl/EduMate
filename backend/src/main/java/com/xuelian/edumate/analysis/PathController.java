@@ -25,8 +25,8 @@ public class PathController {
     }
 
     @GetMapping("/today")
-    public ApiResult today() {
-        return ApiResult.ok(pathService.today(guard.currentStudentId()));
+    public ApiResult today(@RequestParam(required = false) Long courseId) {
+        return ApiResult.ok(pathService.today(guard.currentStudentId(), courseId));
     }
 
     @PostMapping("/tasks/{kpId}/skip")
@@ -36,7 +36,8 @@ public class PathController {
     }
 
     @GetMapping("/history")
-    public ApiResult history(@RequestParam(defaultValue = "7") int days) {
-        return ApiResult.ok(pathService.history(guard.currentStudentId(), days));
+    public ApiResult history(@RequestParam(defaultValue = "7") int days,
+                             @RequestParam(required = false) Long courseId) {
+        return ApiResult.ok(pathService.history(guard.currentStudentId(), courseId, days));
     }
 }

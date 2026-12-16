@@ -1,7 +1,8 @@
 <template>
   <div class="page mistakes">
-    <PageHeader title="错题本" subtitle="按知识点与错因复盘，重练后系统会更新掌握度">
+    <PageHeader title="错题本" subtitle="按课程、知识点与错因复盘，重练后系统会更新掌握度">
       <template #tag>
+        <el-tag v-if="course?.courseName" type="success" effect="plain" round>{{ course.courseName }}</el-tag>
         <el-tag effect="plain" round>{{ total }} 道错题</el-tag>
       </template>
       <el-button :loading="loading" @click="load">
@@ -10,22 +11,20 @@
       </el-button>
     </PageHeader>
 
-    <section class="card card--pad filter-card">
-      <div class="filters">
-        <el-select v-model="filters.kpId" placeholder="全部知识点" clearable filterable style="width: 190px" @change="reload">
-          <el-option v-for="kp in knowledgePoints" :key="kp.id" :label="kp.name" :value="kp.id" />
-        </el-select>
-        <el-select v-model="filters.errorTag" placeholder="全部错因" clearable style="width: 170px" @change="reload">
-          <el-option v-for="tag in errorTagOptions" :key="tag" :label="tag" :value="tag" />
-        </el-select>
-        <el-select v-model="filters.minCount" placeholder="错误次数" clearable style="width: 140px" @change="reload">
-          <el-option label="≥ 1 次" :value="1" />
-          <el-option label="≥ 2 次" :value="2" />
-          <el-option label="≥ 3 次" :value="3" />
-        </el-select>
-        <div class="filters__spacer"></div>
-        <el-button @click="reset">重置</el-button>
-      </div>
+    <section class="card filters">
+      <el-select v-model="filters.kpId" placeholder="全部知识点" clearable filterable style="width: 190px" @change="reload">
+        <el-option v-for="kp in knowledgePoints" :key="kp.id" :label="kp.name" :value="kp.id" />
+      </el-select>
+      <el-select v-model="filters.errorTag" placeholder="全部错因" clearable style="width: 170px" @change="reload">
+        <el-option v-for="tag in errorTagOptions" :key="tag" :label="tag" :value="tag" />
+      </el-select>
+      <el-select v-model="filters.minCount" placeholder="错误次数" clearable style="width: 140px" @change="reload">
+        <el-option label="≥ 1 次" :value="1" />
+        <el-option label="≥ 2 次" :value="2" />
+        <el-option label="≥ 3 次" :value="3" />
+      </el-select>
+      <div class="filters__spacer"></div>
+      <el-button @click="reset">重置</el-button>
     </section>
 
     <div v-if="!loading && !items.length" class="card card--pad">
@@ -87,14 +86,17 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { fetchMistakes } from '@/api/student'
 import { fetchKnowledgePoints } from '@/api/meta'
 import { toList, toTotal } from '@/utils/format'
 import { renderMarkdown } from '@/utils/markdown'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { useCourse } from '@/composables/useCourse'
 import ExerciseDialog from './ExerciseDialog.vue'
+
+const { courseId, course } = useCourse()
 
 const loading = ref(false)
 const items = ref([])
@@ -131,6 +133,7 @@ async function load() {
     const data = await fetchMistakes({
       page: page.value,
       size: pageSize,
+      courseId: courseId.value || undefined,
       kpId: filters.value.kpId || undefined,
       errorTag: filters.value.errorTag || undefined,
       minCount: filters.value.minCount || undefined
@@ -161,7 +164,7 @@ async function load() {
 
 async function loadKnowledgePoints() {
   try {
-    const data = await fetchKnowledgePoints()
+    const data = await fetchKnowledgePoints(courseId.value || undefined)
     knowledgePoints.value = toList(data).map((kp) => ({
       id: kp.kpId ?? kp.id,
       name: kp.name || kp.kpName
@@ -170,6 +173,14 @@ async function loadKnowledgePoints() {
     knowledgePoints.value = []
   }
 }
+
+/** 切换课程后重置筛选并重新加载错题 */
+watch(courseId, async () => {
+  filters.value = { kpId: '', errorTag: '', minCount: '' }
+  expandedId.value = null
+  page.value = 1
+  await Promise.all([load(), loadKnowledgePoints()])
+})
 
 function reload() {
   page.value = 1
@@ -201,9 +212,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.filter-card {
-  margin-bottom: 16px;
-}
 .filters__spacer {
   flex: 1;
 }
@@ -221,7 +229,7 @@ onMounted(async () => {
 }
 .mistake-card:hover {
   border-color: #d5e1f5;
-  box-shadow: 0 10px 26px -24px rgba(27, 49, 89, 0.5);
+  box-shadow: 0 10px 26px -24px rgba(88, 54, 23, 0.5);
 }
 .mistake-card__head {
   display: flex;
@@ -243,12 +251,12 @@ onMounted(async () => {
 }
 .mistake-card__time {
   flex: none;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .mistake-card__stem {
   margin-top: 7px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--muted);
   display: -webkit-box;
@@ -260,7 +268,7 @@ onMounted(async () => {
   margin-top: 12px;
   padding: 12px 14px;
   border-radius: 9px;
-  background: #fbfcff;
+  background: var(--surface-2);
   border: 1px dashed #e2e9f5;
 }
 .mistake-card__answer {
@@ -268,12 +276,12 @@ onMounted(async () => {
   align-items: baseline;
   gap: 8px;
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .mistake-card__answer strong {
   font-size: 13px;
-  color: #08795a;
+  color: var(--success);
   font-weight: 650;
 }
 .mistake-card__foot {
@@ -283,7 +291,7 @@ onMounted(async () => {
   gap: 10px;
   margin-top: 10px;
   padding-top: 9px;
-  border-top: 1px dashed #eef2f8;
+  border-top: 1px dashed var(--bg);
 }
 .mistake-card__foot > .el-button {
   padding-left: 0;

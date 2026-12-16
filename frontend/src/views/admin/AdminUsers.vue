@@ -82,7 +82,7 @@
             <span class="muted">{{ formatDate(row.createdAt, true) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" align="right">
+        <el-table-column label="操作" fixed="right" width="200" align="right">
           <template #default="{ row }">
             <el-button text type="primary" size="small" @click="openEdit(row)">编辑</el-button>
             <el-button text size="small" @click="resetPassword(row)">重置密码</el-button>
@@ -387,8 +387,8 @@ onMounted(load)
 }
 .user-cell__avatar {
   flex: none;
-  background: linear-gradient(135deg, #4d86ff, #2f6feb);
-  font-size: 11px;
+  background: linear-gradient(135deg, var(--brand), var(--brand));
+  font-size: 13px;
   font-weight: 650;
 }
 .user-cell__info {
@@ -397,13 +397,13 @@ onMounted(load)
   min-width: 0;
 }
 .user-cell__name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.35;
 }
 .user-cell__account {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .table-card__footer {

@@ -39,8 +39,8 @@ defineProps({
   justify-content: center;
   font-size: 26px;
   border-radius: 18px;
-  background: linear-gradient(135deg, #f2f6ff, #eaf1ff);
-  border: 1px solid #e2eafb;
+  background: linear-gradient(135deg, var(--brand-50), var(--brand-50));
+  border: 1px solid var(--brand-200);
   margin-bottom: 12px;
 }
 .empty-state__title {
@@ -50,7 +50,7 @@ defineProps({
 }
 .empty-state__desc {
   margin-top: 5px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted-2);
   max-width: 420px;
   line-height: 1.6;

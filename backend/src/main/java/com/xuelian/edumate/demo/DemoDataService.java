@@ -6,15 +6,19 @@ import com.xuelian.edumate.analysis.MasteryService;
 import com.xuelian.edumate.analysis.RecommendService;
 import com.xuelian.edumate.common.Sql;
 import com.xuelian.edumate.dashboard.WarningService;
+import com.xuelian.edumate.meta.MetaService;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -216,12 +220,14 @@ public class DemoDataService {
         Map<Long, Integer> chunkNo = new HashMap<>();
         for (JsonNode doc : kb) {
             long courseId = courseIds.get(doc.path("courseIdx").asInt());
-            int no = chunkNo.merge(courseId, 1, Integer::sum);
-            String content = doc.path("content").asText();
-            sql.insert("""
-                    INSERT INTO knowledge_base(course_id, title, chunk_no, content, tokens, source, created_at)
-                    VALUES (?,?,?,?,?, 'SEED', ?)
-                    """, courseId, doc.path("title").asText(), no, content, content.length() / 2, now);
+            String title = doc.path("title").asText();
+            for (String piece : splitChunks(doc.path("content").asText())) {
+                int no = chunkNo.merge(courseId, 1, Integer::sum);
+                sql.insert("""
+                        INSERT INTO knowledge_base(course_id, title, chunk_no, content, tokens, source, created_at)
+                        VALUES (?,?,?,?,?, 'SEED', ?)
+                        """, courseId, title, no, piece, piece.length() / 2, now);
+            }
         }
 
         JsonNode assignments = root.path("assignments");
@@ -296,10 +302,12 @@ public class DemoDataService {
                     e.getKey(), e.getValue(), now);
         }
 
-        // 学生（每班 50 人）
+        // 学生（每班 50 人）；同时登记选课关系：本班主修一门课，再选修另一门课，1/5 学生加修第三门
+        Map<Integer, List<Long>> classStudents = new LinkedHashMap<>();
         for (Integer idx : classIds.keySet()) {
             long classId = classIds.get(idx);
             String classCode = kpClassCode(classId);
+            List<Long> studentIds = new ArrayList<>();
             for (int i = 1; i <= 50; i++) {
                 String studentNo = classCode + "-" + String.format("%02d", i);
                 String name = SURNAMES[(i - 1) % SURNAMES.length] + GIVEN_NAMES[(i * 7 + idx) % GIVEN_NAMES.length];
@@ -307,12 +315,53 @@ public class DemoDataService {
                         INSERT INTO app_user(username, password_hash, name, role, status, created_at)
                         VALUES (?,?,?,?,'ACTIVE',?)
                         """, studentNo, studentHash, name, "STUDENT", now);
-                sql.insert("""
+                long studentId = sql.insert("""
                         INSERT INTO student(user_id, student_no, name, class_id, status, created_at)
                         VALUES (?,?,?,?,'ACTIVE',?)
                         """, userId, studentNo, name, classId, now);
+                studentIds.add(studentId);
+            }
+            classStudents.put(idx, studentIds);
+        }
+
+        LocalDateTime enrolledAt = now.minusDays(120);
+        for (Map.Entry<Integer, List<Long>> entry : classStudents.entrySet()) {
+            int idx = entry.getKey();
+            int ownCourseIdx = classCourseIdx.get(idx);
+            List<Integer> otherClasses = new ArrayList<>();
+            for (Integer candidate : classIds.keySet()) {
+                if (classCourseIdx.get(candidate) != ownCourseIdx) {
+                    otherClasses.add(candidate);
+                }
+            }
+            Collections.sort(otherClasses);
+            for (Long studentId : entry.getValue()) {
+                enroll(studentId, classCourses.get(idx), classIds.get(idx), enrolledAt);
+                if (!otherClasses.isEmpty()) {
+                    int partner = otherClasses.get((int) Math.floorMod(studentId, otherClasses.size()));
+                    enroll(studentId, classCourses.get(partner), classIds.get(partner), enrolledAt);
+                    if (otherClasses.size() > 1 && studentId % 5 == 0) {
+                        int third = otherClasses.get((int) Math.floorMod(studentId + 1, otherClasses.size()));
+                        enroll(studentId, classCourses.get(third), classIds.get(third), enrolledAt);
+                    }
+                }
             }
         }
+    }
+
+    private String behaviorKey(long studentId, long courseId, int day) {
+        return studentId + "|" + courseId + "|" + day;
+    }
+
+    /** 登记一条选课关系（同一学生同一门课只登记一次）。 */
+    private void enroll(long studentId, long courseId, long classId, LocalDateTime at) {
+        if (sql.count("SELECT COUNT(*) FROM student_course WHERE student_id = ? AND course_id = ?",
+                studentId, courseId) > 0) {
+            return;
+        }
+        sql.update("""
+                INSERT INTO student_course(student_id, course_id, class_id, enrolled_at) VALUES (?,?,?,?)
+                """, studentId, courseId, classId, at);
     }
 
     private String json(Object value) {
@@ -388,59 +437,105 @@ public class DemoDataService {
             assignmentsOfClass.computeIfAbsent(Sql.asLong(a.get("classId"), 0), k -> new ArrayList<>()).add(a);
         }
 
-        for (Map<String, Object> clazz : classes) {
-            long classId = Sql.asLong(clazz.get("id"), 0);
-            long courseId = courseOfClass.get(classId);
+        Map<String, Set<Long>> answeredKps = new HashMap<>();
+        List<Object[]> pathTasks = new ArrayList<>();
+        List<Map<String, Object>> enrollments = sql.rows("""
+                SELECT sc.student_id, sc.course_id, COALESCE(sc.class_id, s.class_id) AS class_id,
+                       s.class_id AS home_class_id
+                FROM student_course sc JOIN student s ON s.id = sc.student_id
+                ORDER BY sc.student_id, sc.course_id
+                """);
+        if (enrollments.isEmpty()) {
+            // 兼容没有选课记录的旧库：按学生所属班级推断
+            enrollments = sql.rows("""
+                    SELECT s.id AS student_id, c.course_id, s.class_id, s.class_id AS home_class_id
+                    FROM student s JOIN clazz c ON c.id = s.class_id
+                    ORDER BY s.id
+                    """);
+        }
+        for (Map<String, Object> enrollment : enrollments) {
+            long studentId = Sql.asLong(enrollment.get("studentId"), 0);
+            long courseId = Sql.asLong(enrollment.get("courseId"), 0);
+            long classId = Sql.asLong(enrollment.get("classId"), 0);
+            long homeClassId = Sql.asLong(enrollment.get("homeClassId"), classId);
+            boolean homeClass = homeClassId == classId;
             List<Map<String, Object>> courseExercises = exercises.getOrDefault(courseId, List.of());
             if (courseExercises.isEmpty()) {
                 continue;
             }
             List<Map<String, Object>> courseKps = kpsByCourse.getOrDefault(courseId, List.of());
-            for (Map<String, Object> student : sql.rows("SELECT id FROM student WHERE class_id = ? ORDER BY id", classId)) {
-                long studentId = Sql.asLong(student.get("id"), 0);
-                Random random = new Random(seed * 1000003 + studentId * 7919);
-                double ability = clamp(0.60 + gauss(random) * 0.16, 0.25, 0.95);
-                double diligence = 0.35 + random.nextDouble() * 0.65;
-                for (int day = 14; day >= 1; day--) {
-                    if (random.nextDouble() > diligence * 0.85) {
-                        continue;
+            Random random = new Random(seed * 1000003 + studentId * 7919 + courseId * 104729);
+            double ability = clamp(0.60 + gauss(random) * 0.16, 0.25, 0.95);
+            double diligence = 0.35 + random.nextDouble() * 0.65;
+            for (int day = 14; day >= 1; day--) {
+                if (random.nextDouble() > diligence * 0.85) {
+                    continue;
+                }
+                int answersToday = 3 + random.nextInt(10);
+                for (int n = 0; n < answersToday; n++) {
+                    Map<String, Object> ex = courseExercises.get(random.nextInt(courseExercises.size()));
+                    double difficulty = Sql.asDouble(ex.get("difficulty"), 0.5);
+                    double probability = clamp(ability - (difficulty - 0.5) * 0.45, 0.08, 0.96);
+                    boolean correct = random.nextDouble() < probability;
+                    int duration = correct ? 20 + random.nextInt(110) : 35 + random.nextInt(200);
+                    LocalDateTime submittedAt = now.minusDays(day)
+                            .withHour(8 + random.nextInt(13)).withMinute(random.nextInt(60)).withSecond(random.nextInt(60));
+                    answers.add(new Object[]{studentId, Sql.asLong(ex.get("id"), 0),
+                            correct ? "A" : "B", correct ? 1 : 0, duration, submittedAt,
+                            correct ? null : ERROR_TAGS[random.nextInt(ERROR_TAGS.length)], 1});
+                    for (Long kpId : MetaService.parseIds(String.valueOf(ex.get("kpIds")))) {
+                        answeredKps.computeIfAbsent(behaviorKey(studentId, courseId, day), k -> new HashSet<>()).add(kpId);
                     }
-                    int answersToday = 3 + random.nextInt(10);
-                    for (int n = 0; n < answersToday; n++) {
-                        Map<String, Object> ex = courseExercises.get(random.nextInt(courseExercises.size()));
-                        double difficulty = Sql.asDouble(ex.get("difficulty"), 0.5);
-                        double probability = clamp(ability - (difficulty - 0.5) * 0.45, 0.08, 0.96);
-                        boolean correct = random.nextDouble() < probability;
-                        int duration = correct ? 20 + random.nextInt(110) : 35 + random.nextInt(200);
-                        LocalDateTime submittedAt = now.minusDays(day)
-                                .withHour(8 + random.nextInt(13)).withMinute(random.nextInt(60)).withSecond(random.nextInt(60));
-                        answers.add(new Object[]{studentId, Sql.asLong(ex.get("id"), 0),
-                                correct ? "A" : "B", correct ? 1 : 0, duration, submittedAt,
-                                correct ? null : ERROR_TAGS[random.nextInt(ERROR_TAGS.length)], 1});
-                        if (random.nextDouble() < 0.12) {
-                            Map<String, Object> kp = courseKps.get(random.nextInt(courseKps.size()));
-                            activities.add(new Object[]{studentId, Sql.asLong(kp.get("id"), 0),
-                                    random.nextBoolean() ? "STUDY" : "REVIEW", 300 + random.nextInt(2400),
-                                    submittedAt.minusMinutes(5 + random.nextInt(40))});
-                        }
+                    if (random.nextDouble() < 0.12) {
+                        Map<String, Object> kp = courseKps.get(random.nextInt(courseKps.size()));
+                        activities.add(new Object[]{studentId, Sql.asLong(kp.get("id"), 0),
+                                random.nextBoolean() ? "STUDY" : "REVIEW", 300 + random.nextInt(2400),
+                                submittedAt.minusMinutes(5 + random.nextInt(40))});
                     }
                 }
-                for (Map<String, Object> a : assignmentsOfClass.getOrDefault(classId, List.of())) {
-                    double submitP = 0.62 + diligence * 0.3;
-                    boolean submitted = random.nextDouble() < submitP;
-                    if (!submitted) {
-                        submissions.add(new Object[]{Sql.asLong(a.get("id"), 0), studentId, "PENDING", null, null});
+            }
+            // 学习路径：近 7 天每天 3 个知识点任务；当天答过该知识点练习记为 DONE，其余为 TODO / SKIPPED
+            for (int day = 7; day >= 1; day--) {
+                LocalDate taskDate = LocalDate.now().minusDays(day);
+                Set<Long> answered = new HashSet<>(answeredKps.getOrDefault(behaviorKey(studentId, courseId, day), Set.of()));
+                List<Long> doneToday = new ArrayList<>(answered);
+                Collections.shuffle(doneToday, random);
+                int planned = 0;
+                for (Long kpId : doneToday) {
+                    if (planned >= 3) {
+                        break;
+                    }
+                    pathTasks.add(new Object[]{studentId, kpId, taskDate, "DONE", 0, now});
+                    planned++;
+                }
+                int attempts = 0;
+                while (planned < 3 && !courseKps.isEmpty() && attempts++ < 20) {
+                    Map<String, Object> kp = courseKps.get(random.nextInt(courseKps.size()));
+                    long kpId = Sql.asLong(kp.get("id"), 0);
+                    if (!answered.add(kpId)) {
                         continue;
                     }
-                    double score = clamp(100 * (ability + gauss(random) * 0.12), 20, 100);
-                    LocalDateTime due = toDateTime(a.get("dueAt"));
-                    LocalDateTime submittedAt = due.minusHours(10 + random.nextInt(140));
-                    if (random.nextDouble() < 0.08) {
-                        submittedAt = due.plusHours(1 + random.nextInt(30));
-                    }
-                    submissions.add(new Object[]{Sql.asLong(a.get("id"), 0), studentId, "SUBMITTED",
-                            submittedAt, Math.round(score * 10) / 10.0});
+                    String status = random.nextDouble() < 0.55 ? "TODO" : "SKIPPED";
+                    pathTasks.add(new Object[]{studentId, kpId, taskDate, status, "SKIPPED".equals(status) ? 1 : 0, now});
+                    planned++;
                 }
+            }
+            // 作业提交只对学籍在本班的学生生成：教师端作业统计以行政班为口径，避免出现「提交数 > 应交人数」
+            for (Map<String, Object> a : homeClass ? assignmentsOfClass.getOrDefault(classId, List.of()) : List.<Map<String, Object>>of()) {
+                double submitP = 0.62 + diligence * 0.3;
+                boolean submitted = random.nextDouble() < submitP;
+                if (!submitted) {
+                    submissions.add(new Object[]{Sql.asLong(a.get("id"), 0), studentId, "PENDING", null, null});
+                    continue;
+                }
+                double score = clamp(100 * (ability + gauss(random) * 0.12), 20, 100);
+                LocalDateTime due = toDateTime(a.get("dueAt"));
+                LocalDateTime submittedAt = due.minusHours(10 + random.nextInt(140));
+                if (random.nextDouble() < 0.08) {
+                    submittedAt = due.plusHours(1 + random.nextInt(30));
+                }
+                submissions.add(new Object[]{Sql.asLong(a.get("id"), 0), studentId, "SUBMITTED",
+                        submittedAt, Math.round(score * 10) / 10.0});
             }
         }
         sql.jdbc().batchUpdate("""
@@ -456,8 +551,15 @@ public class DemoDataService {
                 INSERT INTO submission(assignment_id, student_id, status, submitted_at, score)
                 VALUES (?,?,?,?,?)
                 """, submissions);
+        if (!pathTasks.isEmpty()) {
+            sql.batch("""
+                    INSERT INTO path_task(student_id, kp_id, task_date, status, skipped_count, updated_at)
+                    VALUES (?,?,?,?,?,?)
+                    """, pathTasks);
+        }
 
         mastery.recomputeAll();
+        mastery.snapshotDaily(30);
         recommend.recomputeSimilarity();
         List<Long> classIds = sql.rows("SELECT id FROM clazz").stream().map(r -> Sql.asLong(r.get("id"), 0)).toList();
         Map<String, Object> generated = warningService.generate(classIds);
@@ -489,7 +591,7 @@ public class DemoDataService {
 
     private void clearBehavior() {
         for (String table : List.of("answer_record", "learning_activity", "submission", "recommendation",
-                "path_task", "academic_warning", "notification", "qa_log", "mastery", "item_similarity",
+                "path_task", "academic_warning", "notification", "qa_log", "mastery", "mastery_daily", "item_similarity",
                 "data_quality", "audit_log", "prep_draft", "import_task")) {
             sql.update("DELETE FROM " + table);
         }
@@ -507,6 +609,59 @@ public class DemoDataService {
 
     private double gauss(Random random) {
         return random.nextGaussian();
+    }
+
+    /**
+     * 把一篇知识库讲解切成 200-320 字的片段：先按空行分段，段落过长再按句号/分号/逗号回退切分。
+     * 片段过大会让检索命中后塞进提示词的噪声变多，过小又会丢失上下文，因此控制在 1-2 个自然段。
+     */
+    private static List<String> splitChunks(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null || text.isBlank()) {
+            return out;
+        }
+        StringBuilder buf = new StringBuilder();
+        for (String para : text.split("\\n\\s*\\n")) {
+            String trimmed = para.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            for (String seg : splitLong(trimmed, 240)) {
+                if (buf.length() > 0 && buf.length() + seg.length() > 320) {
+                    out.add(buf.toString().trim());
+                    buf.setLength(0);
+                }
+                if (buf.length() > 0) {
+                    buf.append('\n');
+                }
+                buf.append(seg);
+            }
+        }
+        if (buf.length() > 0) {
+            out.add(buf.toString().trim());
+        }
+        return out;
+    }
+
+    private static List<String> splitLong(String text, int max) {
+        List<String> parts = new ArrayList<>();
+        if (text.length() <= max) {
+            parts.add(text);
+            return parts;
+        }
+        int start = 0;
+        while (start < text.length()) {
+            int end = Math.min(text.length(), start + max);
+            if (end < text.length()) {
+                int cut = Math.max(text.lastIndexOf('。', end), Math.max(text.lastIndexOf('；', end), text.lastIndexOf('，', end)));
+                if (cut > start + max / 2) {
+                    end = cut + 1;
+                }
+            }
+            parts.add(text.substring(start, end));
+            start = end;
+        }
+        return parts;
     }
 
     private double clamp(double v, double min, double max) {

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="page profile">
     <PageHeader
       title="学习画像"
@@ -6,6 +6,7 @@
     >
       <template #tag>
         <el-tag v-if="student?.className" effect="plain" round>{{ student.className }}</el-tag>
+        <el-tag v-if="courseName" effect="plain" type="success" round>{{ courseName }}</el-tag>
       </template>
       <el-button :loading="loading" @click="load">
         <el-icon><Refresh /></el-icon>
@@ -17,7 +18,7 @@
     <div class="stat-grid">
       <StatCard label="平均掌握度" :value="percentNumber(summary.avgMastery)" suffix="%" icon="TrendCharts" tone="brand" :sub="`已评估 ${summary.evaluatedKp || 0} / ${summary.totalKp || 0}`" />
       <StatCard label="答题正确率" :value="percentNumber(summary.correctRate)" suffix="%" icon="Aim" tone="success" :sub="`累计作答 ${summary.totalAnswers || 0} 次`" />
-      <StatCard label="累计学习时长" :value="formatMinutes(summary.studyMinutes)" suffix="" icon="Timer" tone="purple" :sub="`学习 ${summary.studyDays || 0} 天`" />
+      <StatCard label="累计作答时长" :value="formatMinutes(summary.studyMinutes)" suffix="" icon="Timer" tone="purple" :sub="`学习 ${summary.studyDays || 0} 天`" />
       <StatCard label="薄弱知识点" :value="summary.weakCount ?? groups.filter((g) => g.status === 'WEAK').length" suffix="个" icon="Warning" tone="danger" :sub="`班级排名 ${summary.rank || '—'} / ${summary.classSize || '—'}`" />
     </div>
 
@@ -25,13 +26,62 @@
       <section class="card card--pad" v-loading="loading">
         <div class="card__head">
           <div>
+            <h3 class="card__title">学习指标解读</h3>
+            <p class="card__sub">查看数据来源、计算方法与学习建议</p>
+          </div>
+        </div>
+        <ul v-if="insights.length" class="metric-list">
+          <li v-for="item in insights" :key="item.key" class="metric">
+            <div class="metric__head">
+              <span class="metric__label">{{ item.label }}</span>
+              <strong class="metric__value">{{ metricText(item) }}</strong>
+              <el-button v-if="item.actionPath" text type="primary" size="small" @click="$router.push(item.actionPath)">
+                {{ item.action || '查看' }}
+              </el-button>
+            </div>
+            <p class="metric__source"><b>来源</b>{{ item.source }}</p>
+            <p class="metric__method"><b>算法</b>{{ item.method }}</p>
+            <p class="metric__advice">{{ item.advice }}</p>
+          </li>
+        </ul>
+        <EmptyState v-else compact title="暂无指标说明" description="完成练习后系统会给出每个指标的来源与建议。" />
+      </section>
+
+      <section class="card card--pad" v-loading="loading">
+        <div class="card__head">
+          <div>
+            <h3 class="card__title">今日提升计划</h3>
+            <p class="card__sub">依据薄弱知识点与高频错因自动生成</p>
+          </div>
+        </div>
+        <ol v-if="plan.length" class="plan-list">
+          <li v-for="(step, index) in plan" :key="index" class="plan">
+            <span class="plan__step">{{ index + 1 }}</span>
+            <div class="plan__body">
+              <p class="plan__title">{{ step.title }}</p>
+              <p class="plan__detail">{{ step.detail }}</p>
+              <el-button v-if="step.path" text type="primary" size="small" @click="$router.push(step.path)">
+                去完成
+                <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+              </el-button>
+            </div>
+          </li>
+        </ol>
+        <EmptyState v-else compact title="暂无计划" description="先完成一次练习，系统会安排今日提升步骤。" />
+      </section>
+    </div>
+
+    <div class="grid grid-2-1">
+      <section class="card card--pad" v-loading="loading">
+        <div class="card__head">
+          <div>
             <h3 class="card__title">近 14 天掌握度与正确率趋势</h3>
-            <p class="card__sub">掌握度按每日答题结果滚动更新</p>
+            <p class="card__sub">{{ trendBasis }}</p>
           </div>
           <div class="legend">
-            <span class="legend__item"><i style="background: #2f6feb"></i>掌握度</span>
-            <span class="legend__item"><i style="background: #22b07d"></i>正确率</span>
-            <span class="legend__item"><i style="background: #dbe4f3"></i>作答量</span>
+            <span class="legend__item"><i style="background: #e26925"></i>掌握度</span>
+            <span class="legend__item"><i style="background: #268c72"></i>正确率</span>
+            <span class="legend__item"><i style="background: #efcba2"></i>作答量</span>
           </div>
         </div>
         <BaseChart v-if="trend.length" :option="trendOption" :height="288" />
@@ -135,9 +185,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { currentStudentId } from '@/store'
+import { useCourse } from '@/composables/useCourse'
 import { fetchProfile } from '@/api/student'
 import {
   formatMinutes,
@@ -153,13 +204,17 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 
 const router = useRouter()
+const { courseId, course } = useCourse()
 const loading = ref(true)
 const profile = ref(null)
 const keyword = ref('')
 const statusFilter = ref('ALL')
 
 const student = computed(() => profile.value?.student || {})
+const courseName = computed(() => course.value?.courseName || profile.value?.course?.courseName || '')
 const summary = computed(() => profile.value?.summary || {})
+const insights = computed(() => toList(profile.value?.insights))
+const plan = computed(() => toList(profile.value?.plan))
 const groups = computed(() =>
   toList(profile.value?.groups).map((g) => ({
     ...g,
@@ -169,6 +224,23 @@ const groups = computed(() =>
 )
 const trend = computed(() => toList(profile.value?.trend))
 const errorTags = computed(() => toList(profile.value?.errorTags).slice(0, 12))
+const trendBasis = computed(() => {
+  const estimated = trend.value.some((t) => t.estimated)
+  return estimated
+    ? '当前库还没有每日快照，曲线为「累计正确率贝叶斯平滑」估算值（后续作答会逐日落库为真实快照）'
+    : '掌握度取 mastery_daily 每日快照：与画像同源，口径一致'
+})
+
+function metricText(item) {
+  const unit = item.unit || ''
+  const value = item.value
+  if (value === null || value === undefined) return '—'
+  if (unit === '%') return `${percentNumber(value)}%`
+  if (typeof value === 'number' && value > 0 && value < 1 && ['mastery', 'rate', 'ratio'].includes(item.key)) {
+    return `${percentNumber(value)}%`
+  }
+  return `${value}${unit}`
+}
 
 const filteredGroups = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -196,7 +268,7 @@ const sections = computed(() => {
 
 const trendOption = computed(() => {
   const dates = trend.value.map((t) => String(t.date || '').slice(5))
-  const mastery = trend.value.map((t) => Math.round(Number(t.mastery || 0) * 1000) / 10)
+  const mastery = trend.value.map((t) => t.mastery == null ? null : Math.round(Number(t.mastery) * 1000) / 10)
   const answers = trend.value.map((t) => Number(t.answers || 0))
   const accuracyAvailable = trend.value.some((t) => t.accuracy !== undefined && t.accuracy !== null)
   const series = [
@@ -207,8 +279,8 @@ const trendOption = computed(() => {
       symbol: 'circle',
       symbolSize: 5,
       data: mastery,
-      lineStyle: { width: 2.5, color: '#2f6feb' },
-      itemStyle: { color: '#2f6feb' },
+      lineStyle: { width: 2.5, color: '#e26925' },
+      itemStyle: { color: '#e26925' },
       areaStyle: {
         color: {
           type: 'linear',
@@ -217,8 +289,8 @@ const trendOption = computed(() => {
           x2: 0,
           y2: 1,
           colorStops: [
-            { offset: 0, color: 'rgba(47,111,235,0.18)' },
-            { offset: 1, color: 'rgba(47,111,235,0.01)' }
+            { offset: 0, color: 'rgba(225, 94, 23,0.18)' },
+            { offset: 1, color: 'rgba(225, 94, 23,0.01)' }
           ]
         }
       }
@@ -229,7 +301,7 @@ const trendOption = computed(() => {
       yAxisIndex: 1,
       barWidth: 9,
       data: answers,
-      itemStyle: { color: '#dbe4f3', borderRadius: [3, 3, 0, 0] }
+      itemStyle: { color: '#efcba2', borderRadius: [3, 3, 0, 0] }
     }
   ]
   if (accuracyAvailable) {
@@ -239,8 +311,8 @@ const trendOption = computed(() => {
       smooth: true,
       symbol: 'none',
       data: trend.value.map((t) => Math.round(Number(t.accuracy || 0) * 1000) / 10),
-      lineStyle: { width: 1.8, color: '#22b07d', type: 'dashed' },
-      itemStyle: { color: '#22b07d' }
+      lineStyle: { width: 1.8, color: '#268c72', type: 'dashed' },
+      itemStyle: { color: '#268c72' }
     })
   }
   return {
@@ -250,21 +322,21 @@ const trendOption = computed(() => {
       type: 'category',
       data: dates,
       boundaryGap: true,
-      axisLine: { lineStyle: { color: '#e6ebf4' } },
-      axisLabel: { color: '#8a94a6', fontSize: 10.5 }
+      axisLine: { lineStyle: { color: '#ece4d8' } },
+      axisLabel: { color: '#706357', fontSize: 13 }
     },
     yAxis: [
       {
         type: 'value',
         min: 0,
         max: 100,
-        axisLabel: { formatter: '{value}%', color: '#8a94a6', fontSize: 10.5 },
-        splitLine: { lineStyle: { color: '#eff3f9' } }
+        axisLabel: { formatter: '{value}%', color: '#706357', fontSize: 13 },
+        splitLine: { lineStyle: { color: '#f3ede4' } }
       },
       {
         type: 'value',
         minInterval: 1,
-        axisLabel: { color: '#a8b2c4', fontSize: 10.5 },
+        axisLabel: { color: '#706357', fontSize: 13 },
         splitLine: { show: false }
       }
     ],
@@ -275,7 +347,7 @@ const trendOption = computed(() => {
 async function load() {
   loading.value = true
   try {
-    profile.value = await fetchProfile(currentStudentId())
+    profile.value = await fetchProfile(currentStudentId(), courseId.value)
   } catch {
     profile.value = profile.value || null
   } finally {
@@ -288,13 +360,14 @@ function practice(kp) {
 }
 
 onMounted(load)
+watch(courseId, load)
 </script>
 
 <style scoped>
 .legend {
   display: flex;
   gap: 12px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .legend__item {
@@ -325,7 +398,7 @@ onMounted(load)
   line-height: 1.3;
 }
 .tag-cloud__item b {
-  font-size: 11px;
+  font-size: 13px;
   color: #d92d20;
 }
 .profile-note {
@@ -334,7 +407,7 @@ onMounted(load)
   margin-top: 10px;
   padding-top: 12px;
   border-top: 1px dashed var(--line);
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.65;
   color: var(--muted-2);
 }
@@ -364,7 +437,7 @@ onMounted(load)
   color: var(--ink);
 }
 .k-section__count {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .k-list {
@@ -376,7 +449,7 @@ onMounted(load)
   align-items: center;
   gap: 16px;
   padding: 11px 2px;
-  border-bottom: 1px solid #f1f4f9;
+  border-bottom: 1px solid var(--bg);
 }
 .k-row:last-child {
   border-bottom: none;
@@ -409,7 +482,7 @@ onMounted(load)
   align-items: center;
   gap: 4px;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
   flex-wrap: wrap;
 }
@@ -428,7 +501,7 @@ onMounted(load)
   flex: none;
   width: 40px;
   text-align: right;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -436,11 +509,106 @@ onMounted(load)
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .k-row__stats span:last-child {
-  color: #b0b9c8;
+  color: var(--line-strong);
+}
+
+.metric-list {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.metric {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.metric__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.metric__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.metric__value {
+  font-size: 15px;
+  color: var(--brand-700);
+  font-variant-numeric: tabular-nums;
+}
+.metric__head .el-button {
+  margin-left: auto;
+}
+.metric__source,
+.metric__method {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted-2);
+}
+.metric__source b,
+.metric__method b {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--brand-700);
+  background: var(--brand-50);
+}
+.metric__advice {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.plan-list {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.plan {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.plan__step {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand);
+}
+.plan__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.plan__detail {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted-2);
+}
+.plan__body .el-button {
+  margin-top: 4px;
+  padding-left: 0;
 }
 
 @media (max-width: 1024px) {

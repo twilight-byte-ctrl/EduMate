@@ -21,7 +21,20 @@ public class RagService {
         this.sql = sql;
     }
 
+    /**
+     * 带相关度门限的检索：只有同时满足「词项覆盖率」与「BM25 分数」的片段才算命中，
+     * 避免模板化知识点文本用“复杂度/判断/错误”这类泛词把任何问题都匹配进 Top-K。
+     */
+    public List<Map<String, Object>> searchRelevant(long courseId, String query, int topK) {
+        return search(courseId, query, topK, 0.2, 0.45);
+    }
+
     public List<Map<String, Object>> search(long courseId, String query, int topK) {
+        return search(courseId, query, topK, 0, 0);
+    }
+
+    public List<Map<String, Object>> search(long courseId, String query, int topK,
+                                            double minCoverage, double minScore) {
         List<Map<String, Object>> chunks = sql.rows("""
                 SELECT id, title, content, source FROM knowledge_base WHERE course_id = ? ORDER BY id
                 """, courseId);
@@ -47,14 +60,17 @@ public class RagService {
             String content = String.valueOf(chunk.get("content"));
             Set<String> docTerms = docs.get(i);
             double score = 0;
+            int matched = 0;
             for (String term : queryTerms) {
                 if (docTerms.contains(term)) {
+                    matched++;
                     double idf = Math.log(1 + (chunks.size() - df.getOrDefault(term, 0) + 0.5) / (df.getOrDefault(term, 0) + 0.5));
                     double tf = 1.0 / (1.0 + 0.5 * content.length() / avgLength);
                     score += idf * tf;
                 }
             }
-            if (score <= 0) {
+            double coverage = queryTerms.isEmpty() ? 0 : matched / (double) queryTerms.size();
+            if (score <= 0 || score < minScore || coverage < minCoverage) {
                 continue;
             }
             Map<String, Object> item = new LinkedHashMap<>();
@@ -63,6 +79,7 @@ public class RagService {
             item.put("content", content);
             item.put("snippet", snippet(content, queryTerms));
             item.put("score", Math.round(score * 1000.0) / 1000.0);
+            item.put("coverage", Math.round(coverage * 1000.0) / 1000.0);
             item.put("source", chunk.get("source"));
             scored.add(item);
         }

@@ -3,7 +3,7 @@
   "java.compile.nullAnalysis.mode": "automatic",
   "java.jdt.ls.java.home": "D:\\jdk",
   "java.configuration.runtimes": [
-    { "name": "JavaSE-17", "path": "D:\\jdk", "default": true }
+    { "name": "JavaSE-23", "path": "D:\\jdk", "default": true }
   ],
   "java.configuration.maven.userSettings": "${workspaceFolder}/.tools/settings.xml",
   "java.configuration.maven.globalSettings": "${workspaceFolder}/.tools/settings.xml",

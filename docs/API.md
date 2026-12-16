@@ -13,10 +13,10 @@
 - 统一响应包：
 
 ```json
-{ "code": 200, "message": "ok", "data": {}, "errorCode": null }
+{ "code": 0, "message": "ok", "data": {}, "errorCode": null }
 ```
 
-> 约定：`code` 与 HTTP 状态码一致（200/400/401/403/404/500），`errorCode` 为业务错误码（`E-XXX-NNN`，成功时为 `null`）；
+> 约定：成功时 `code=0`、HTTP 200；失败时 `code` 与 HTTP 状态码一致（400/401/403/404/413/500），`errorCode` 为业务错误码（`E-XXX-NNN`，成功时为 `null`）；
 > 前端按 `errorCode` 分支处理，按 `code` 做统一错误提示。
 
 失败时 `code != 0`，HTTP 状态码同步（400/401/403/404/500），`data` 为 `null`：
@@ -64,7 +64,7 @@
 }
 ```
 
-教师用户返回 `teacherId`、`classIds`；管理员返回 `adminId`。登录失败：`code=40001`，`message="用户名或密码错误"`；停用账号：`code=40301`，`message="账号已停用，请联系管理员"`。
+教师用户返回 `teacherId`、`classIds`；管理员返回 `adminId`。登录失败：`code=401`、`errorCode="E-AUTH-001"`，`message="用户名或密码错误"`；停用账号：`code=403`、`errorCode="E-AUTH-003"`，`message="账号已停用，请联系管理员"`。
 
 **POST /auth/password**：`{ "oldPassword": "...", "newPassword": "..." }` → `data: true`
 
@@ -220,6 +220,20 @@
 
 `strategy`：`ITEM_CF` / `CONTENT_FALLBACK`（冷启动，含知识点 Jaccard + 难度匹配 + 同班热门）。
 
+### 4.6 我的作业
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/student/assignments?status=&page=&size=` | 本人作业列表，`status` 可传 `PENDING/SUBMITTED/GRADED/OVERDUE` |
+| GET | `/student/assignments/{id}` | 作业详情：题目 + 本人作答/得分/评语 |
+| POST | `/student/assignments/{id}/submit` | 提交作业 `{ "answers": [ {"exerciseId": 86, "answer": "B"}, {"exerciseId": 87, "answer": "1,2"} ] }` |
+
+`GET /student/assignments` → `data`：`{ items:[{id,title,exerciseCount,dueAt,status,rawStatus,score,comment,submittedAt,gradedAt}], total, page, size, summary:{pending,submitted,graded,overdue,total} }`；`status` 为前端展示态（`rawStatus=PENDING` 且已过截止时间时置 `OVERDUE`）。
+
+`GET /student/assignments/{id}` → 追加 `data`：`{ exercises:[{id,type,title,stem,options,difficulty}], answers:[{exerciseId,answer,correct,kpId}] }`（不含参考答案）。
+
+`POST /student/assignments/{id}/submit` → `data`：`{ assignmentId, total, answered, correct, score, status }`；客观题按答案判分，填空/解答题判 `correct` 并留待教师复核给分。错误：`E-ASG-002` 提交内容为空、`E-ASG-003` 已批改不可再交、`E-ASG-004` 无可用于判定的有效作答、`E-ASG-001/005` 作业不存在或不属于该生。
+
 ## 5. 教师端
 
 | 方法 | 路径 | 说明 |
@@ -230,11 +244,16 @@
 | GET | `/teacher/dashboard/students?classId=&kpId=` | 学生掌握度下钻 |
 | GET | `/teacher/students/{id}` | 学生详情（画像+近 10 次作答） |
 | GET | `/teacher/warnings?classId=&status=` | 预警名单 |
-| PATCH | `/teacher/warnings/{id}` | 处理预警 `{ "status": "FOLLOWED", "note": "已电话联系" }` |
+| PATCH | `/teacher/warnings/{id}` | 处理预警 `{ "status": "CONTACTED", "note": "备注" }`（状态只有 `PENDING` 未联系 / `CONTACTED` 已联系 / `RESOLVED` 已解除） |
+| POST | `/teacher/warnings/{id}/contact` | 给学生发学习提醒并标记已联系 `{ "message": "..." }`，返回 `{success,status,notified}`；学生端消息中心可收到 |
+| POST | `/teacher/warnings/{id}/draft-message` | 大模型按预警原因起草提醒消息（无需入参），返回 `{message,degraded,model}`；`degraded=true` 表示模型不可用、已回退模板文案 |
 | GET | `/teacher/warnings/export?classId=` | 导出 CSV |
 | GET/PUT | `/teacher/warning-rules?classId=` | 查询/保存预警规则 |
+| GET | `/teacher/students?classId=&keyword=&page=&size=` | 学生名册（与预警解耦），返回 `{items:[{studentId,studentNo,name,classId,className,avgMastery,answers,openWarnings,lastMessageAt}],total,page,size}` |
+| POST | `/teacher/students/{id}/draft-message` | 按学生掌握度、近 7 天作答与薄弱知识点起草一对一消息，返回 `{message,degraded,model}` |
+| POST | `/teacher/students/{id}/message` | 给任意学生发消息 `{ "message": "..." }`，写 `notification(type=MESSAGE)`，学生「消息中心」可见 |
 | GET | `/teacher/qa-log?classId=&page=` | 答疑记录 |
-| POST | `/teacher/prep/generate` | 生成备课材料 |
+| POST | `/teacher/prep/generate` | 生成题目（作业 AI 出题） |
 | GET | `/teacher/prep/drafts` | 草稿箱 |
 | GET | `/teacher/prep/drafts/{id}` | 草稿详情 |
 | PUT | `/teacher/prep/drafts/{id}` | 编辑草稿 |
@@ -258,17 +277,25 @@
 
 有效样本不足 20% 时 `dataSufficient=false`，前端显示“数据不足”。
 
-**POST /teacher/prep/generate**
+**POST /teacher/prep/generate**（作业页「AI 出题」）
 
 ```json
-{ "classId": 1, "kpId": 3, "count": 10, "distribution": { "BASIC": 50, "ADVANCED": 30, "EXTENDED": 20 },
-  "types": ["SINGLE", "FILL"], "style": "讲义+分层练习" }
+{ "classId": 1, "kpId": 3,
+  "typeCounts": { "SINGLE": 3, "MULTIPLE": 1, "JUDGE": 0, "FILL": 2 },
+  "withOutline": false }
 ```
 
-响应 `data`：`{ "draftId": 7, "title": "二叉树遍历 · 分层练习", "outline": [ {"section":1,"title":"…","points":["…"]} ], "exercises": [ {"clientId":"tmp-1","type":"SINGLE","stem":"…","options":[...],"answer":"B","difficulty":0.4,"level":"BASIC","kpId":3,"duplicated":false} ], "degraded": false, "discarded": 1 }`
+- `typeCounts`：**每种题型精确题数**（缺省即 0），总题数上限 12；服务端按题型各发一次模型请求**并行**执行，耗时约等于最慢的一次，而不是所有题目串行生成。
+- 传 `typeCounts` 时无需 `count`/`types`；旧参数（`count` + `types` + `distribution` + `style`）仍兼容，按题型平均分配。
+- `withOutline`：默认 `false`（只要题目，输出更短）；为 `true` 时额外并发生成教案大纲，失败自动退回本地模板。
+
+响应 `data`：`{ "draftId": 7, "title": "二叉树遍历 · 智能备课（6 题）", "outline": ["…"], "exercises": [ {"type":"SINGLE","level":"BASIC","stem":"…","options":[{"key":"A","text":"…"}],"answer":"B","solution":"…","difficulty":0.32,"reviewed":false,"source":"LLM"} ], "plan": [ {"level":"BASIC","count":2,"generated":2} ], "requested": { "count": 6, "typeCounts": {"SINGLE":3,"MULTIPLE":1,"FILL":2}, "elapsedMs": 11074 }, "degraded": false, "discarded": 0 }`
 
 **PUT /teacher/prep/drafts/{id}**：`{ "outline": [...], "exercises": [...] }`（人工编辑后保存）
-**POST /teacher/prep/drafts/{id}/publish**：`{ "exerciseIds": ["tmp-1","tmp-3"] }`（未选中即视为剔除；未审核题目不得发布 → `code=40030`）
+**POST /teacher/prep/drafts/{id}/publish**：`{ "exerciseIds": ["tmp-1","tmp-3"], "createAssignment": true, "title": "排序专项（AI 发布）", "dueAt": "2026-12-20 23:59:59" }`
+
+- `exerciseIds` 未选中即视为剔除；未审核题目不得发布 → `code=40030`（`E-PREP-002`）。
+- `createAssignment=true` 时**发布即布置**：把选题落库为题库题目（`source=PREP`）并创建 `assignment`，响应 `data`：`{ draftId, publishedCount, exerciseIds, assignmentId }`，其中 `assignmentId` 为 `null` 表示只入库、未布置；`title` 缺省取草稿标题，`dueAt` 缺省为 7 天后。
 
 ## 6. 管理端
 
@@ -316,9 +343,12 @@ CSV 模板列：`学号,姓名,班级编号,手机号`（XLSX 同名列）。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/teacher/warnings/generate` | 手动触发预警扫描（body 可选 `{classId}`），返回 `{created, skipped}` |
+| POST | `/teacher/warnings/generate` | 手动触发预警扫描（body 可选 `{classId}`），返回 `{scanned, created, updated, resolved, skipped}` |
+| POST | `/teacher/warnings/{id}/contact` | 发学习提醒并标记「已联系」，写 `notification(type=WARNING)` |
 | GET | `/teacher/assignments` | 作业列表（分页），返回 `{id,classId,className,title,exerciseIds,dueAt,submittedCount,studentCount}` |
 | POST | `/teacher/assignments` | 布置作业 `{classId,title,exerciseIds[],dueAt?}` → `{id}` |
+| PUT | `/teacher/assignments/{id}/submissions/{studentId}/grade` | 批阅给分 `{score,comment}` → `{assignmentId,studentId,status,score,comment}`；`score` 0~100，`E-ASG-006` 学生无提交记录、`E-ASG-007` 分值越界 |
+| GET | `/student/assignments` / `POST /student/assignments/{id}/submit` | 学生我的作业与提交（见 4.6） |
 | GET | `/recommend/explain?exerciseId=` | 推荐解释（与 `/recommend/explain/{id}` 等价，便于前端 query 调用） |
 | GET | `/reports/monthly` | 学生 30 天学习报告 |
 | GET | `/reports/student/summary?range=week\|month` | 学生报告摘要（默认 week） |
@@ -343,3 +373,4 @@ CSV 模板列：`学号,姓名,班级编号,手机号`（XLSX 同名列）。
 | 2026-12-10 | V1.0 | 全部 | 接口契约首次冻结，前后端据此并行开发 | 李世康 |
 | 2026-12-10 | V1.1 | 1、6、7 | 基础路径统一为 `/api`；响应体改为 `code`=HTTP 状态 + `errorCode` 业务码；增补教师/管理端 11 个联调端点 | 李世康 |
 | 2026-12-11 | V1.2 | 7.1 | 新增模型配置自检端点（`/health` 加 `llm` 段、`/meta/llm-status`、`/meta/llm-ping`）；`/meta/knowledge-points` 的 `courseId` 改为可选；`/api/meta/**` 支持可选认证 | 李世康 |
+| 2026-12-16 | V1.3 | 1、4.6、5、7.1 | 明确响应码口径（成功 `code=0`，失败 `code`=HTTP 状态）；新增学生「我的作业」三个端点与教师批阅给分端点；`prep/publish` 增加 `createAssignment/title/dueAt`（发布即布置） | 李世康 |

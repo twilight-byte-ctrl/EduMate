@@ -24,8 +24,9 @@ public class RecommendController {
     }
 
     @GetMapping("/exercises")
-    public ApiResult exercises(@RequestParam(defaultValue = "10") int count) {
-        return ApiResult.ok(recommendService.recommend(guard.currentStudentId(), count));
+    public ApiResult exercises(@RequestParam(defaultValue = "10") int count,
+                               @RequestParam(required = false) Long courseId) {
+        return ApiResult.ok(recommendService.recommend(guard.currentStudentId(), count, courseId));
     }
 
     @GetMapping("/explain/{exerciseId}")

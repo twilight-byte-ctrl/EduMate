@@ -61,7 +61,7 @@
                 <span class="muted clamp-2">{{ row.description || '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="130" align="right">
+            <el-table-column label="操作" fixed="right" width="130" align="right">
               <template #default="{ row }">
                 <el-button
                   v-if="!row.active"
@@ -159,7 +159,7 @@
                 <span class="muted">{{ formatDate(row.updatedAt || row.createdAt, true) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="130" align="right">
+            <el-table-column label="操作" fixed="right" width="130" align="right">
               <template #default="{ row }">
                 <el-button text type="primary" size="small" @click="openKbDialog(row)">编辑</el-button>
                 <el-button text type="danger" size="small" @click="removeKnowledge(row)">删除</el-button>
@@ -169,9 +169,6 @@
               <EmptyState compact title="知识库为空" description="添加课程相关的知识切片后，答疑可引用原文回答。" />
             </template>
           </el-table>
-          <p v-if="kbAssumption" class="assumption-note">
-            说明：知识库编辑接口 <code>PUT /admin/knowledge-base/{id}</code> 在契约中未明确定义，当前按 REST 约定实现，若后端未提供会提示保存失败。
-          </p>
         </section>
       </el-tab-pane>
     </el-tabs>
@@ -298,8 +295,6 @@ const filteredKnowledge = computed(() => {
       String(item.content || '').toLowerCase().includes(keyword)
   )
 })
-
-const kbAssumption = ref(true)
 
 const modelDialogVisible = ref(false)
 const modelSaving = ref(false)
@@ -555,11 +550,11 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .mono {
   font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 13px;
 }
 .kb-title {
   display: flex;
@@ -600,13 +595,8 @@ onMounted(() => {
   padding-left: 18px;
   display: grid;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.7;
-}
-.assumption-note {
-  margin: 10px 0 0;
-  font-size: 11px;
-  color: var(--muted-2);
 }
 </style>

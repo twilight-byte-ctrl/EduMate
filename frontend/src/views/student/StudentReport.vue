@@ -1,10 +1,11 @@
-<template>
+﻿<template>
   <div class="page report">
     <PageHeader title="学习报告" subtitle="回顾阶段学习表现，找到下一阶段最值得投入的方向">
       <template #tag>
+        <el-tag v-if="courseName" effect="plain" type="success" round>{{ courseName }}</el-tag>
         <el-radio-group v-model="period" size="small" @change="load">
-          <el-radio-button value="week">本周</el-radio-button>
-          <el-radio-button value="month">本月</el-radio-button>
+          <el-radio-button value="week">近 7 天</el-radio-button>
+          <el-radio-button value="month">近 30 天</el-radio-button>
         </el-radio-group>
       </template>
       <el-button :loading="loading" @click="load">
@@ -52,7 +53,7 @@
       <section class="card card--pad" v-loading="loading">
         <div class="card__head">
           <div>
-            <h3 class="card__title">{{ period === 'week' ? '本周掌握度变化' : '本月掌握度变化' }}</h3>
+            <h3 class="card__title">{{ period === 'week' ? '近 7 天掌握度变化' : '近 30 天掌握度变化' }}</h3>
             <p class="card__sub">掌握度与每日作答量</p>
           </div>
         </div>
@@ -80,6 +81,70 @@
         <div class="advice__cta">
           <el-button type="primary" plain @click="$router.push('/student/path')">查看学习路径</el-button>
         </div>
+      </section>
+    </div>
+
+    <div class="grid grid-2-1">
+      <section class="card card--pad" v-loading="loading">
+        <div class="card__head">
+          <div>
+            <h3 class="card__title">本阶段提升计划</h3>
+            <p class="card__sub">依据薄弱知识点与高频错因生成，按顺序执行即可</p>
+          </div>
+        </div>
+        <ol v-if="planSteps.length" class="plan-list">
+          <li v-for="item in planSteps" :key="item.step" class="plan">
+            <span class="plan__step">{{ item.step }}</span>
+            <div class="plan__body">
+              <p class="plan__title">{{ item.title }}</p>
+              <p class="plan__detail">{{ item.detail }}</p>
+              <el-button v-if="item.path" text type="primary" size="small" @click="$router.push(item.path)">
+                去完成
+                <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+              </el-button>
+            </div>
+          </li>
+        </ol>
+        <EmptyState v-else compact title="暂无提升计划" description="完成本阶段练习后，系统会给出可执行的提升步骤。" />
+      </section>
+
+      <section class="card card--pad" v-loading="loading">
+        <div class="card__head">
+          <div>
+            <h3 class="card__title">口径与班级对标</h3>
+            <p class="card__sub">每个数字都标注来源与算法，避免「数字对不上」</p>
+          </div>
+        </div>
+        <div v-if="compare" class="compare">
+          <div class="compare__verdict">{{ compare.verdict }}</div>
+          <div class="compare__grid">
+            <div class="compare__item">
+              <span>我的掌握度</span>
+              <strong>{{ percentNumber(compare.mastery) }}%</strong>
+            </div>
+            <div class="compare__item">
+              <span>班级平均</span>
+              <strong>{{ percentNumber(compare.classAvg) }}%</strong>
+            </div>
+            <div class="compare__item">
+              <span>差值</span>
+              <strong :class="Number(compare.gap) >= 0 ? 'is-up' : 'is-down'">
+                {{ Number(compare.gap) >= 0 ? '+' : '' }}{{ percentNumber(compare.gap) }}%
+              </strong>
+            </div>
+            <div class="compare__item">
+              <span>班级排名</span>
+              <strong>{{ compare.rank || '—' }} / {{ compare.classSize || '—' }}</strong>
+            </div>
+          </div>
+        </div>
+        <ul v-if="methodology.length" class="method-list">
+          <li v-for="m in methodology" :key="m.key" class="method">
+            <b>{{ m.label }}</b>
+            <p>{{ m.formula }}</p>
+            <em>{{ m.source }}</em>
+          </li>
+        </ul>
       </section>
     </div>
 
@@ -125,9 +190,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { fetchProfile, fetchStudentReport, fetchWeeklyReport } from '@/api/student'
+import { fetchMonthlyReport, fetchProfile, fetchStudentReport, fetchWeeklyReport } from '@/api/student'
+import { useCourse } from '@/composables/useCourse'
 import {
   formatMinutes,
   masteryColor,
@@ -143,6 +209,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 
 const router = useRouter()
+const { courseId, course } = useCourse()
 const loading = ref(true)
 const period = ref('week')
 const report = ref(null)
@@ -151,6 +218,10 @@ const profile = ref(null)
 const usedFallback = ref(false)
 
 const summary = computed(() => report.value?.summary || {})
+const courseName = computed(() => course.value?.courseName || report.value?.course?.courseName || '')
+const methodology = computed(() => toList(report.value?.methodology))
+const compare = computed(() => report.value?.compare || null)
+const planSteps = computed(() => toList(report.value?.plan))
 
 const kpis = computed(() => ({
   mastery: toRatio(
@@ -166,16 +237,27 @@ const kpis = computed(() => ({
     profile.value?.summary?.studyMinutes ??
     0,
   answers: summary.value.totalAnswers ?? summary.value.answers ?? profile.value?.summary?.totalAnswers ?? 0,
-  studyDays: summary.value.studyDays ?? profile.value?.summary?.studyDays ?? 0
+  studyDays: summary.value.activeDays ?? summary.value.studyDays ?? profile.value?.summary?.studyDays ?? 0
 }))
 
 const delta = computed(() => {
-  const raw = Number(report.value?.masteryDelta ?? summary.value?.masteryDelta ?? 0) || 0
+  const raw = Number(summary.value?.masteryChange ?? report.value?.masteryDelta ?? 0) || 0
   return toRatio(Math.abs(raw)) * Math.sign(raw)
 })
-const deltaText = computed(() => `较上一${period.value === 'week' ? '周' : '月'} ${delta.value >= 0 ? '+' : ''}${percentNumber(delta.value)}%`)
+const deltaText = computed(() => {
+  if (summary.value?.masteryChange == null && report.value?.masteryDelta == null) return '暂无变化数据'
+  return `较期初 ${delta.value >= 0 ? '+' : ''}${percentNumber(delta.value, 1)} 个百分点`
+})
 
 const trend = computed(() => {
+  const daily = toList(report.value?.daily)
+  if (daily.length) {
+    return daily.map((d) => ({
+      date: d.date || d.label,
+      mastery: d.mastery,
+      answers: d.answers || 0
+    }))
+  }
   const source = toList(report.value?.trend)
   if (source.length) return source
   return toList(profile.value?.trend).slice(period.value === 'week' ? -7 : -14)
@@ -233,26 +315,27 @@ const radarKps = computed(() =>
 const trendOption = computed(() => {
   const list = trend.value
   return {
-    grid: { left: 46, right: 42, top: 20, bottom: 28 },
+    legend: { top: 0, right: 12, textStyle: { color: '#706357', fontSize: 13 } },
+    grid: { left: 52, right: 42, top: 40, bottom: 28 },
     tooltip: { trigger: 'axis' },
     xAxis: {
       type: 'category',
-      data: list.map((t) => String(t.date || '').slice(5)),
-      axisLine: { lineStyle: { color: '#e6ebf4' } },
-      axisLabel: { color: '#8a94a6', fontSize: 10.5 }
+      data: list.map((t) => String(t.date || '').replace(/^\d{4}-/, '')),
+      axisLine: { lineStyle: { color: '#ece4d8' } },
+      axisLabel: { color: '#706357', fontSize: 13 }
     },
     yAxis: [
       {
         type: 'value',
         min: 0,
         max: 100,
-        axisLabel: { formatter: '{value}%', color: '#8a94a6', fontSize: 10.5 },
-        splitLine: { lineStyle: { color: '#eff3f9' } }
+        axisLabel: { formatter: '{value}%', color: '#706357', fontSize: 13 },
+        splitLine: { lineStyle: { color: '#f3ede4' } }
       },
       {
         type: 'value',
         minInterval: 1,
-        axisLabel: { color: '#a8b2c4', fontSize: 10.5 },
+        axisLabel: { color: '#706357', fontSize: 13 },
         splitLine: { show: false }
       }
     ],
@@ -263,9 +346,9 @@ const trendOption = computed(() => {
         smooth: true,
         symbol: 'circle',
         symbolSize: 5,
-        data: list.map((t) => Math.round(Number(toRatio(t.mastery || 0)) * 1000) / 10),
-        lineStyle: { width: 2.5, color: '#2f6feb' },
-        itemStyle: { color: '#2f6feb' },
+        data: list.map((t) => t.mastery == null ? null : Math.round(toRatio(t.mastery) * 1000) / 10),
+        lineStyle: { width: 2.5, color: '#e26925' },
+        itemStyle: { color: '#e26925' },
         areaStyle: {
           color: {
             type: 'linear',
@@ -274,8 +357,8 @@ const trendOption = computed(() => {
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(47,111,235,0.16)' },
-              { offset: 1, color: 'rgba(47,111,235,0.01)' }
+              { offset: 0, color: 'rgba(225, 94, 23,0.16)' },
+              { offset: 1, color: 'rgba(225, 94, 23,0.01)' }
             ]
           }
         }
@@ -286,7 +369,7 @@ const trendOption = computed(() => {
         yAxisIndex: 1,
         barWidth: 10,
         data: list.map((t) => Number(t.answers || 0)),
-        itemStyle: { color: '#dbe4f3', borderRadius: [3, 3, 0, 0] }
+        itemStyle: { color: '#79bba8', borderRadius: [3, 3, 0, 0] }
       }
     ]
   }
@@ -297,10 +380,10 @@ const radarOption = computed(() => ({
   radar: {
     indicator: radarKps.value.map((kp) => ({ name: kp.name, max: 100 })),
     radius: '62%',
-    axisName: { color: '#6b7789', fontSize: 10.5 },
-    splitLine: { lineStyle: { color: '#e8eef7' } },
-    splitArea: { areaStyle: { color: ['#fbfcff', '#f6f9fe'] } },
-    axisLine: { lineStyle: { color: '#e8eef7' } }
+    axisName: { color: '#706357', fontSize: 13 },
+    splitLine: { lineStyle: { color: '#ece4d8' } },
+    splitArea: { areaStyle: { color: ['#fffcf6', '#fffcf6'] } },
+    axisLine: { lineStyle: { color: '#ece4d8' } }
   },
   series: [
     {
@@ -310,9 +393,9 @@ const radarOption = computed(() => ({
         {
           value: radarKps.value.map((kp) => Math.round(Number(kp.score || 0) * 100)),
           name: '掌握度',
-          areaStyle: { color: 'rgba(47,111,235,0.18)' },
-          lineStyle: { color: '#2f6feb', width: 2 },
-          itemStyle: { color: '#2f6feb' }
+          areaStyle: { color: 'rgba(225, 94, 23,0.18)' },
+          lineStyle: { color: '#e26925', width: 2 },
+          itemStyle: { color: '#e26925' }
         }
       ]
     }
@@ -326,10 +409,11 @@ function practice(kp) {
 async function load() {
   loading.value = true
   usedFallback.value = false
+  const cid = courseId.value
   const [reportRes, profileRes, weeklyRes] = await Promise.allSettled([
-    fetchStudentReport({ period: period.value }),
-    fetchProfile(currentStudentId()),
-    fetchWeeklyReport()
+    period.value === 'month' ? fetchMonthlyReport(cid) : fetchStudentReport({ period: 'week', courseId: cid }),
+    fetchProfile(currentStudentId(), cid),
+    fetchWeeklyReport(cid)
   ])
   if (reportRes.status === 'fulfilled') {
     report.value = reportRes.value
@@ -343,6 +427,7 @@ async function load() {
 }
 
 onMounted(load)
+watch(courseId, load)
 </script>
 
 <style scoped>
@@ -351,7 +436,7 @@ onMounted(load)
 }
 .advice__icon {
   margin-right: 3px;
-  color: #7a5af8;
+  color: var(--purple);
 }
 .advice__list {
   list-style: none;
@@ -364,7 +449,7 @@ onMounted(load)
   padding: 10px 11px;
   border-radius: 9px;
   background: #f8f7ff;
-  border: 1px solid #efecff;
+  border: 1px solid var(--purple-soft);
 }
 .advice__index {
   flex: none;
@@ -373,14 +458,14 @@ onMounted(load)
   display: grid;
   place-items: center;
   border-radius: 6px;
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 700;
-  color: #6d4aff;
+  color: var(--purple);
   background: #ede8ff;
   margin-top: 1px;
 }
 .advice__list p {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.75;
   color: #4a4266;
 }
@@ -404,7 +489,7 @@ onMounted(load)
   transition: background 0.15s ease;
 }
 .report-weak__item:hover {
-  background: #f8fafd;
+  background: var(--surface-2);
 }
 .report-weak__rank {
   flex: none;
@@ -413,10 +498,10 @@ onMounted(load)
   display: grid;
   place-items: center;
   border-radius: 6px;
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 700;
   color: #b54708;
-  background: #fff4e5;
+  background: var(--warning-soft);
 }
 .report-weak__body {
   flex: 1;
@@ -430,7 +515,7 @@ onMounted(load)
   margin-bottom: 5px;
 }
 .report-weak__name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 550;
   color: var(--ink-2);
   overflow: hidden;
@@ -438,7 +523,7 @@ onMounted(load)
   white-space: nowrap;
 }
 .report-weak__score {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -446,9 +531,130 @@ onMounted(load)
   padding: 20px 0;
 }
 
+.plan-list {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.plan {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.plan__step {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand);
+}
+.plan__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.plan__detail {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted-2);
+}
+.plan__body .el-button {
+  margin-top: 4px;
+  padding-left: 0;
+}
+
+.compare {
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--brand-50), #fff);
+  border: 1px solid #e6eefc;
+}
+.compare__verdict {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand-700);
+  margin-bottom: 9px;
+}
+.compare__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.compare__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.compare__item span {
+  font-size: 13px;
+  color: var(--muted-2);
+}
+.compare__item strong {
+  font-size: 13.5px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.compare__item strong.is-up {
+  color: #0f9d70;
+}
+.compare__item strong.is-down {
+  color: var(--danger);
+}
+
+.method-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.method {
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+.method:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.method b {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.method p {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.method em {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-style: normal;
+  color: var(--brand-700);
+  background: var(--brand-50);
+}
+
 @media (max-width: 1024px) {
   .report-weak__item {
     flex-wrap: wrap;
+  }
+  .compare__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

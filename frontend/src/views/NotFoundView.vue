@@ -33,7 +33,7 @@ function goHome() {
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(60% 50% at 50% 0%, #e7f0ff, transparent 70%),
+    radial-gradient(60% 50% at 50% 0%, var(--brand-100), transparent 70%),
     var(--bg);
 }
 .not-found__card {
@@ -51,7 +51,7 @@ function goHome() {
   line-height: 1;
   font-weight: 800;
   letter-spacing: -3px;
-  background: linear-gradient(135deg, #5b95ff, #2f6feb);
+  background: linear-gradient(135deg, #ed8936, var(--brand));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

@@ -20,9 +20,9 @@
       <section class="card score-card">
         <div class="score-card__head">
           <h3 class="card__title">数据质量分</h3>
-          <p class="card__sub">综合完整性、一致性与时效性的加权得分</p>
+          <p class="card__sub">最近一次清洗中，有效作答占全部作答的比例</p>
         </div>
-        <div class="score-card__body">
+        <div v-if="quality.checked" class="score-card__body">
           <el-progress
             type="dashboard"
             :percentage="quality.score"
@@ -37,15 +37,15 @@
           </el-progress>
           <div class="score-card__meta">
             <div class="score-meta-row">
-              <span class="muted">检查维度</span>
-              <strong>{{ dimensions.length || '—' }}</strong>
+              <span class="muted">有效作答</span>
+              <strong>{{ quality.valid }} / {{ quality.total }}</strong>
             </div>
             <div class="score-meta-row">
-              <span class="muted">待处理问题</span>
+              <span class="muted">问题类型</span>
               <strong :class="{ 'is-danger': issues.length > 0 }">{{ issues.length }}</strong>
             </div>
             <div class="score-meta-row">
-              <span class="muted">ETL 任务</span>
+              <span class="muted">近期清洗批次</span>
               <strong>{{ etlTasks.length }}</strong>
             </div>
             <el-alert
@@ -58,6 +58,8 @@
             />
           </div>
         </div>
+        <EmptyState v-else compact :title="failed ? '暂时无法读取检测结果' : '尚未检测'"
+          :description="failed ? '请稍后刷新页面。' : '运行 ETL 后可查看质量分和异常记录。'" />
       </section>
 
       <section class="card export-card">
@@ -87,12 +89,12 @@
       </section>
     </div>
 
-    <div class="data-grid data-grid--main">
+    <div v-if="quality.checked" class="data-grid data-grid--main">
       <section class="card dimension-card">
         <div class="dimension-card__head">
           <div>
-            <h3 class="card__title">质量维度</h3>
-            <p class="card__sub">得分低于 90 的维度建议优先修复</p>
+            <h3 class="card__title">{{ dimensions.length ? '质量维度' : '清洗规则' }}</h3>
+            <p v-if="dimensions.length" class="card__sub">得分低于 90 的维度建议优先修复</p>
           </div>
         </div>
         <div v-if="dimensions.length" class="dimension-list">
@@ -112,19 +114,17 @@
             <p class="dimension-item__desc">{{ item.desc }}</p>
           </div>
         </div>
-        <EmptyState
-          v-else
-          compact
-          title="暂无维度明细"
-          description="后端 /admin/data-quality 未返回 dimensions 字段，可展示总体得分与问题列表。"
-        />
+        <ul v-else-if="quality.rules.length" class="rules">
+          <li v-for="rule in quality.rules" :key="rule">{{ rule }}</li>
+        </ul>
+        <EmptyState v-else compact title="本次清洗没有规则明细" />
       </section>
 
       <section class="card issues-card">
         <div class="issues-card__head">
           <div>
             <h3 class="card__title">数据问题</h3>
-            <p class="card__sub">按严重程度排序，修复后重新运行 ETL</p>
+            <p class="card__sub">按类型查看异常记录，修复后可重新运行 ETL</p>
           </div>
           <el-tag :type="issues.length ? 'danger' : 'success'" effect="light" size="small">
             {{ issues.length ? `${issues.length} 项待处理` : '暂无问题' }}
@@ -161,7 +161,7 @@
         </div>
       </div>
       <el-table :data="etlTasks" stripe>
-        <el-table-column prop="taskId" label="任务 ID" width="110">
+        <el-table-column prop="taskId" label="任务 ID" width="155">
           <template #default="{ row }">{{ row.taskId || '—' }}</template>
         </el-table-column>
         <el-table-column label="状态" width="110">
@@ -181,7 +181,7 @@
             <span class="muted">{{ row.durationMs ? formatDuration(Math.round(row.durationMs / 1000)) : '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="开始时间" width="170">
+        <el-table-column label="记录时间" width="170">
           <template #default="{ row }">
             <span class="muted">{{ formatDate(row.startedAt || row.createdAt, true) }}</span>
           </template>
@@ -202,7 +202,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { exportAdminData, fetchDataQuality, runEtl } from '@/api/admin'
+import { exportAdminData, fetchDataQuality, fetchQualityHistory, runEtl } from '@/api/admin'
 import {
   downloadBlob,
   fileFromDisposition,
@@ -214,6 +214,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 
 const loading = ref(false)
+const failed = ref(false)
 const exporting = ref('')
 const etlRunning = ref(false)
 
@@ -242,24 +243,24 @@ const exportTypes = [
     label: '作答明细',
     desc: '含学生、题目、答案、对错与作答时长',
     icon: 'EditPen',
-    color: '#2f6feb',
-    bg: '#eef4ff'
+    color: '#e26925',
+    bg: '#fff0dd'
   },
   {
     value: 'mastery',
     label: '掌握度快照',
     desc: '学生 × 知识点的掌握度与状态',
     icon: 'DataAnalysis',
-    color: '#22b07d',
-    bg: '#e9f8f1'
+    color: '#268c72',
+    bg: '#e7f5ef'
   },
   {
     value: 'warnings',
     label: '预警记录',
     desc: '预警级别、原因、处理状态与备注',
     icon: 'Warning',
-    color: '#e6a23c',
-    bg: '#fdf4e6'
+    color: '#d99420',
+    bg: '#fff2d6'
   }
 ]
 
@@ -274,11 +275,11 @@ const DIMENSION_LABELS = {
 
 function scoreColorOf(score) {
   const num = Number(score)
-  if (!Number.isFinite(num)) return '#c9d3e3'
-  if (num >= 90) return '#22b07d'
-  if (num >= 75) return '#2f6feb'
-  if (num >= 60) return '#e6a23c'
-  return '#ef4444'
+  if (!Number.isFinite(num)) return '#d8cdbf'
+  if (num >= 90) return '#268c72'
+  if (num >= 75) return '#e26925'
+  if (num >= 60) return '#d99420'
+  return '#da5045'
 }
 
 const scoreColor = computed(() => scoreColorOf(quality.value.score))
@@ -298,7 +299,7 @@ function etlStatusMeta(status) {
   return { label: status || '未知', type: 'info' }
 }
 
-function normalizeQuality(data) {
+function normalizeQuality(data, history) {
   const raw = data || {}
   const dimSource = toList(
     raw.dimensions || raw.checks || raw.qualityDimensions || raw.items
@@ -327,25 +328,40 @@ function normalizeQuality(data) {
     count: item.count ?? item.affected ?? item.total
   }))
 
-  const etlTasks = toList(raw.etlTasks || raw.tasks || raw.etlHistory || raw.history).map((item) => ({
+  const report = raw.report || {}
+  if (!issues.length) {
+    const categories = { missing: '作答内容缺失', duplicate: '重复提交', abnormal: '作答时长异常', orphan: '找不到对应学生或题目' }
+    for (const [key, message] of Object.entries(categories)) {
+      const count = report[key] ?? raw[key]
+      if (count > 0) issues.push({ severity: 'WARN', message, count })
+    }
+  }
+  const batches = toList(history || raw.etlTasks || raw.tasks || raw.etlHistory || raw.history)
+  const etlTasks = (batches.length ? batches : raw.batchNo ? [raw] : []).map((item) => ({
     ...item,
-    taskId: item.taskId ?? item.id,
-    status: item.status,
+    taskId: item.batchNo ?? item.taskId ?? item.id,
+    status: item.status || (item.batchNo ? 'DONE' : ''),
     processed: item.processed ?? item.total,
+    message: item.message || (item.valid != null ? '有效作答 ' + item.valid + ' 条' : ''),
+    durationMs: item.durationMs ?? (item.batchNo === raw.batchNo ? report.durationMs : null),
     startedAt: item.startedAt || item.startTime || item.createdAt
   }))
 
-  let score = Number(raw.score ?? raw.dataQualityScore ?? raw.overallScore)
+  let score = Number(raw.qualityScore ?? raw.score ?? raw.dataQualityScore ?? raw.overallScore)
   if (!Number.isFinite(score)) {
     score = dimensions.length
       ? Math.round(dimensions.reduce((sum, item) => sum + item.score, 0) / dimensions.length)
       : 0
   }
-  if (score <= 1 && score > 0) score = Math.round(score * 100)
+  if (score <= 1 && score > 0) score *= 100
 
   return {
-    score: Math.max(0, Math.min(100, Math.round(score))),
-    lastEtlAt: raw.lastEtlAt || raw.lastRunAt || etlTasks[0]?.startedAt || '',
+    total: raw.total,
+    valid: raw.valid,
+    checked: Boolean(raw.batchNo || raw.lastEtlAt || raw.score != null || dimensions.length),
+    rules: toList(report.rules),
+    score: Math.max(0, Math.min(100, Math.round(score * 10) / 10)),
+    lastEtlAt: raw.createdAt || raw.lastEtlAt || raw.lastRunAt || etlTasks[0]?.startedAt || '',
     dimensions,
     issues,
     etlTasks
@@ -355,9 +371,11 @@ function normalizeQuality(data) {
 async function load() {
   loading.value = true
   try {
-    const data = await fetchDataQuality()
-    quality.value = normalizeQuality(data)
+    failed.value = false
+    const [data, history] = await Promise.all([fetchDataQuality(), fetchQualityHistory().catch(() => null)])
+    quality.value = normalizeQuality(data, history)
   } catch {
+    failed.value = true
     quality.value = normalizeQuality(null)
   } finally {
     loading.value = false
@@ -377,8 +395,8 @@ async function startEtl() {
   etlRunning.value = true
   try {
     const data = await runEtl()
-    ElMessage.success(data?.taskId ? `ETL 已启动，任务 ID：${data.taskId}` : 'ETL 已启动')
-    window.setTimeout(load, 2500)
+    ElMessage.success(data?.status === 'DONE' ? '数据清洗完成' : 'ETL 已启动')
+    await load()
   } catch {
     /* 拦截器提示 */
   } finally {
@@ -404,6 +422,8 @@ onMounted(load)
 </script>
 
 <style scoped>
+.rules { padding-left: 20px; color: var(--ink-2); line-height: 2; }
+.rules li::marker { color: var(--brand); }
 .data-grid {
   display: grid;
   grid-template-columns: minmax(340px, 1fr) minmax(340px, 1fr);
@@ -443,7 +463,7 @@ onMounted(load)
 .score-card__label {
   display: block;
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .score-card__meta {
@@ -455,7 +475,7 @@ onMounted(load)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .score-meta-row strong {
   color: var(--ink);
@@ -497,11 +517,11 @@ onMounted(load)
   gap: 2px;
 }
 .export-item__body strong {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 .export-item__body small {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .dimension-list {
@@ -515,7 +535,7 @@ onMounted(load)
   margin-bottom: 5px;
 }
 .dimension-item__name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -532,7 +552,7 @@ onMounted(load)
 }
 .dimension-item__desc {
   margin: 5px 0 0;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.6;
 }
@@ -556,7 +576,7 @@ onMounted(load)
 }
 .issue-item__message {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
   line-height: 1.55;
 }
@@ -564,7 +584,7 @@ onMounted(load)
   margin: 4px 0 0;
   display: flex;
   gap: 12px;
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .etl-card {

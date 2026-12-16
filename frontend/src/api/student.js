@@ -2,21 +2,35 @@ import http, { API_BASE } from './http'
 import { getToken } from '@/store'
 
 /* ------------------------------ 学习画像 ------------------------------ */
-export function fetchProfile(studentId) {
-  return http.get(`/profile/${studentId}`)
+export function fetchProfile(studentId, courseId) {
+  return http.get(`/profile/${studentId}`, { params: courseId ? { courseId } : {} })
 }
 
 /* ------------------------------ 学习路径 ------------------------------ */
-export function fetchTodayPath() {
-  return http.get('/path/today')
+export function fetchTodayPath(courseId) {
+  return http.get('/path/today', { params: courseId ? { courseId } : {} })
 }
 
 export function skipPathTask(kpId) {
   return http.post(`/path/tasks/${kpId}/skip`)
 }
 
-export function fetchPathHistory(days = 7) {
-  return http.get('/path/history', { params: { days } })
+export function fetchPathHistory(days = 7, courseId) {
+  return http.get('/path/history', { params: courseId ? { days, courseId } : { days } })
+}
+
+/* ------------------------------ 我的作业 ------------------------------ */
+export function fetchMyAssignments(params) {
+  return http.get('/student/assignments', { params })
+}
+
+export function fetchMyAssignment(id) {
+  return http.get(`/student/assignments/${id}`)
+}
+
+/** 提交作业：answers = [{exerciseId, answer}]，后端逐题判分并写入作答记录 */
+export function submitMyAssignment(id, answers) {
+  return http.post(`/student/assignments/${id}/submit`, { answers }, { timeout: 60000 })
 }
 
 /* ------------------------------ 练习作答 ------------------------------ */
@@ -50,13 +64,17 @@ export function fetchRecommendExplain(exerciseId) {
 }
 
 /* ------------------------------ 报告 / 通知 ------------------------------ */
-export function fetchWeeklyReport() {
-  return http.get('/reports/weekly')
+export function fetchWeeklyReport(courseId) {
+  return http.get('/reports/weekly', { params: courseId ? { courseId } : {} })
+}
+
+export function fetchMonthlyReport(courseId) {
+  return http.get('/reports/monthly', { params: courseId ? { courseId } : {} })
 }
 
 /**
- * 任务书要求的学习报告接口；契约中仅有 /reports/weekly。
- * 因此该请求静默失败，由页面回退到 /reports/weekly 或画像数据。
+ * 任务书要求的学习报告接口：/reports/student/summary?range=week|month。
+ * 参数 range 与 courseId 均由页面传入，失败时页面回退到 /reports/weekly|monthly。
  */
 export function fetchStudentReport(params) {
   return http.get('/reports/student/summary', { params, silent: true })

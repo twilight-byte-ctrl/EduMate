@@ -34,6 +34,11 @@ public class LlmClient {
     }
 
     public String chat(String system, String user) {
+        return chat(system, user, 600);
+    }
+
+    /** 允许调用方指定 max_tokens：结构化输出（如备课的教案 + 多道习题）需要更长上限，否则 JSON 会被截断。 */
+    public String chat(String system, String user, int maxTokens) {
         if (!available()) {
             throw new LlmException("未配置 DEEPSEEK_API_KEY，使用本地降级回答");
         }
@@ -41,7 +46,7 @@ public class LlmClient {
             String body = Jsons.write(Map.of(
                     "model", model(),
                     "temperature", 0.3,
-                    "max_tokens", 600,
+                    "max_tokens", Math.max(200, maxTokens),
                     "messages", List.of(
                             Map.of("role", "system", "content", system),
                             Map.of("role", "user", "content", user))));

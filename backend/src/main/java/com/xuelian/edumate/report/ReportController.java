@@ -28,20 +28,21 @@ public class ReportController {
     }
 
     @GetMapping("/reports/weekly")
-    public ApiResult weekly() {
-        return ApiResult.ok(reportService.weekly(guard.currentStudentId()));
+    public ApiResult weekly(@RequestParam(required = false) Long courseId) {
+        return ApiResult.ok(reportService.weekly(guard.currentStudentId(), courseId));
     }
 
     @GetMapping("/reports/monthly")
-    public ApiResult monthly() {
-        return ApiResult.ok(reportService.monthly(guard.currentStudentId()));
+    public ApiResult monthly(@RequestParam(required = false) Long courseId) {
+        return ApiResult.ok(reportService.monthly(guard.currentStudentId(), courseId));
     }
 
     @GetMapping("/reports/student/summary")
-    public ApiResult studentSummary(@RequestParam(required = false, defaultValue = "week") String range) {
+    public ApiResult studentSummary(@RequestParam(required = false, defaultValue = "week") String range,
+                                    @RequestParam(required = false) Long courseId) {
         long studentId = guard.currentStudentId();
         return ApiResult.ok("month".equalsIgnoreCase(range)
-                ? reportService.monthly(studentId) : reportService.weekly(studentId));
+                ? reportService.monthly(studentId, courseId) : reportService.weekly(studentId, courseId));
     }
 
     @GetMapping("/notifications")

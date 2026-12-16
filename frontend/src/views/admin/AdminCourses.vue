@@ -54,7 +54,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="150" align="right">
+            <el-table-column label="操作" fixed="right" width="150" align="right">
               <template #default="{ row }">
                 <el-button text type="primary" size="small" @click="openCourseEdit(row)">编辑</el-button>
                 <el-button text type="danger" size="small" @click="removeCourse(row)">删除</el-button>
@@ -113,7 +113,7 @@
             <el-table-column label="学生数" width="90" align="center">
               <template #default="{ row }">{{ row.studentCount ?? '—' }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="150" align="right">
+            <el-table-column label="操作" fixed="right" width="150" align="right">
               <template #default="{ row }">
                 <el-button text type="primary" size="small" @click="openClassEdit(row)">编辑</el-button>
                 <el-button text type="danger" size="small" @click="removeClass(row)">删除</el-button>
@@ -518,19 +518,19 @@ onMounted(() => {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--brand);
   background: var(--brand-soft);
 }
 .course-cell__name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.35;
 }
 .course-cell__code {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .clamp-2 {
@@ -538,17 +538,17 @@ onMounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .class-name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.35;
 }
 .class-no {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .form-row {

@@ -52,6 +52,12 @@ const routes = [
         meta: { title: '错题本', roles: ['STUDENT'], nav: 'student-mistakes' }
       },
       {
+        path: 'student/assignments',
+        name: 'student-assignments',
+        component: () => import('@/views/student/StudentAssignments.vue'),
+        meta: { title: '我的作业', roles: ['STUDENT'], nav: 'student-assignments' }
+      },
+      {
         path: 'student/qa',
         name: 'student-qa',
         component: () => import('@/views/student/StudentQa.vue'),
@@ -83,10 +89,10 @@ const routes = [
         meta: { title: '学业预警', roles: ['TEACHER'], nav: 'teacher-warnings' }
       },
       {
-        path: 'teacher/prep',
-        name: 'teacher-prep',
-        component: () => import('@/views/teacher/TeacherPrep.vue'),
-        meta: { title: '备课助手', roles: ['TEACHER'], nav: 'teacher-prep' }
+        path: 'teacher/students',
+        name: 'teacher-students',
+        component: () => import('@/views/teacher/TeacherStudents.vue'),
+        meta: { title: '学生沟通', roles: ['TEACHER'], nav: 'teacher-students' }
       },
       {
         path: 'teacher/exercises',
@@ -104,7 +110,7 @@ const routes = [
         path: 'teacher/analytics',
         name: 'teacher-analytics',
         component: () => import('@/views/teacher/TeacherAnalytics.vue'),
-        meta: { title: '学情分析', roles: ['TEACHER'], nav: 'teacher-analytics' }
+        meta: { title: '班级对比', roles: ['TEACHER'], nav: 'teacher-analytics' }
       },
 
       {

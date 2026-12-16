@@ -6,6 +6,7 @@ import com.xuelian.edumate.common.ErrorCodes;
 import com.xuelian.edumate.common.Guard;
 import com.xuelian.edumate.common.PageResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** 答题与错题本（FR-S-04 / FR-S-05）。 */
@@ -21,11 +23,43 @@ import java.util.Map;
 public class AnswerController {
 
     private final AnswerService answerService;
+    private final AssignmentSubmissionService assignmentService;
     private final Guard guard;
 
-    public AnswerController(AnswerService answerService, Guard guard) {
+    public AnswerController(AnswerService answerService, AssignmentSubmissionService assignmentService, Guard guard) {
         this.answerService = answerService;
+        this.assignmentService = assignmentService;
         this.guard = guard;
+    }
+
+    /** 我的作业列表（含提交状态与得分）。 */
+    @GetMapping("/student/assignments")
+    public ApiResult assignments(@RequestParam(defaultValue = "1") int page,
+                                 @RequestParam(defaultValue = "10") int size) {
+        return ApiResult.ok(assignmentService.list(guard.currentStudentId(), page, size));
+    }
+
+    /** 作业详情（题干不含答案与解析，防止泄题）。 */
+    @GetMapping("/student/assignments/{id}")
+    public ApiResult assignment(@PathVariable long id) {
+        return ApiResult.ok(assignmentService.detail(guard.currentStudentId(), id));
+    }
+
+    /** 提交作业：逐题判分，可重复提交（已批改后不可再交）。 */
+    @PostMapping("/student/assignments/{id}/submit")
+    public ApiResult submitAssignment(@PathVariable long id, @RequestBody Map<String, Object> body) {
+        Object raw = body.get("answers");
+        List<Map<String, Object>> answers = new java.util.ArrayList<>();
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> one = new LinkedHashMap<>();
+                    map.forEach((k, v) -> one.put(String.valueOf(k), v));
+                    answers.add(one);
+                }
+            }
+        }
+        return ApiResult.ok(assignmentService.submit(guard.currentStudentId(), id, answers));
     }
 
     @PostMapping("/answers")
@@ -42,15 +76,17 @@ public class AnswerController {
 
     @GetMapping("/answers/history")
     public ApiResult history(@RequestParam(defaultValue = "1") int page,
-                                         @RequestParam(defaultValue = "10") int size) {
-        return ApiResult.ok(answerService.history(guard.currentStudentId(), page, size));
+                                         @RequestParam(defaultValue = "10") int size,
+                                         @RequestParam(required = false) Long courseId) {
+        return ApiResult.ok(answerService.history(guard.currentStudentId(), courseId, page, size));
     }
 
     @GetMapping("/mistakes")
     public ApiResult mistakes(@RequestParam(required = false) Long kpId,
+                                          @RequestParam(required = false) Long courseId,
                                           @RequestParam(defaultValue = "1") int page,
                                           @RequestParam(defaultValue = "10") int size) {
-        return ApiResult.ok(answerService.mistakes(guard.currentStudentId(), kpId, page, size));
+        return ApiResult.ok(answerService.mistakes(guard.currentStudentId(), kpId, courseId, page, size));
     }
 
     /** 前端演示用：题目列表上的高频知识点提示（与练习详情同源，减少一次请求）。 */

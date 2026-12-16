@@ -72,6 +72,16 @@ CREATE TABLE IF NOT EXISTS student (
 CREATE UNIQUE INDEX IF NOT EXISTS uk_student_no ON student(student_no);
 CREATE INDEX IF NOT EXISTS idx_student_class ON student(class_id);
 
+-- 学生在修课程（一个学生可同时修多门课，对应不同班级与不同学科的学习数据）
+CREATE TABLE IF NOT EXISTS student_course (
+  student_id BIGINT NOT NULL,
+  course_id BIGINT NOT NULL,
+  class_id BIGINT,
+  enrolled_at DATETIME NOT NULL,
+  PRIMARY KEY (student_id, course_id)
+);
+CREATE INDEX IF NOT EXISTS idx_student_course_course ON student_course(course_id, class_id);
+
 -- 3. 知识点 / 题目
 CREATE TABLE IF NOT EXISTS knowledge_point (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -100,7 +110,8 @@ CREATE TABLE IF NOT EXISTS exercise (
   source VARCHAR(32) NOT NULL DEFAULT 'SEED',
   status VARCHAR(16) NOT NULL DEFAULT 'PUBLISHED',
   creator_id BIGINT,
-  created_at DATETIME NOT NULL
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME
 );
 CREATE INDEX IF NOT EXISTS idx_exercise_course ON exercise(course_id);
 
@@ -114,7 +125,8 @@ CREATE TABLE IF NOT EXISTS answer_record (
   duration_sec INT,
   submitted_at DATETIME NOT NULL,
   error_tag VARCHAR(32),
-  valid_flag TINYINT NOT NULL DEFAULT 1
+  valid_flag TINYINT NOT NULL DEFAULT 1,
+  assignment_id BIGINT
 );
 CREATE INDEX IF NOT EXISTS idx_answer_student ON answer_record(student_id, submitted_at);
 CREATE INDEX IF NOT EXISTS idx_answer_exercise ON answer_record(exercise_id);
@@ -128,6 +140,16 @@ CREATE TABLE IF NOT EXISTS mastery (
   updated_at DATETIME NOT NULL,
   PRIMARY KEY (student_id, kp_id)
 );
+
+-- 掌握度每日快照：支撑"掌握度趋势"（学生 14 天 / 教师班级趋势）
+CREATE TABLE IF NOT EXISTS mastery_daily (
+  student_id BIGINT NOT NULL,
+  kp_id BIGINT NOT NULL,
+  snapshot_date DATE NOT NULL,
+  score DECIMAL(4,3) NOT NULL,
+  PRIMARY KEY (student_id, kp_id, snapshot_date)
+);
+CREATE INDEX IF NOT EXISTS idx_mastery_daily_date ON mastery_daily(snapshot_date);
 
 -- 5. 推荐
 CREATE TABLE IF NOT EXISTS recommendation (
@@ -209,6 +231,7 @@ CREATE TABLE IF NOT EXISTS warning_rule (
   class_id BIGINT NOT NULL,
   mastery_threshold DECIMAL(4,3) NOT NULL DEFAULT 0.400,
   missing_homework_count INT NOT NULL DEFAULT 2,
+  auto_generate TINYINT NOT NULL DEFAULT 1,
   updated_at DATETIME NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_warning_rule_class ON warning_rule(class_id);
@@ -229,6 +252,9 @@ CREATE TABLE IF NOT EXISTS submission (
   status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
   submitted_at DATETIME,
   score DECIMAL(5,2),
+  answer_json TEXT,
+  comment VARCHAR(255),
+  graded_at DATETIME,
   PRIMARY KEY (assignment_id, student_id)
 );
 

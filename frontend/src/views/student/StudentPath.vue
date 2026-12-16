@@ -1,8 +1,9 @@
-<template>
+﻿<template>
   <div class="page path-page">
-    <PageHeader title="学习路径" subtitle="系统依据知识点依赖与掌握度，为你编排今日的三条学习路径">
+    <PageHeader title="学习路径" subtitle="根据知识点的先后顺序和掌握度，每日推荐最多 3 个任务">
       <template #tag>
-        <el-tag v-if="generatedAt" effect="plain" round>更新于 {{ generatedAt }}</el-tag>
+        <el-tag v-if="courseName" effect="plain" type="success" round>{{ courseName }}</el-tag>
+        <el-tag v-if="generatedAt" effect="plain" round>更新于 {{ formatDate(generatedAt, true) }}</el-tag>
       </template>
       <el-button :loading="loading" @click="load">
         <el-icon><Refresh /></el-icon>
@@ -28,31 +29,32 @@
     </div>
 
     <div v-else class="path-grid" v-loading="loading">
-      <section v-for="mode in modes" :key="mode.key" class="card path-card" :class="`path-card--${mode.tone}`">
+      <section class="card path-card path-card--brand">
         <header class="path-card__head">
           <span class="path-card__icon">
-            <el-icon :size="18"><component :is="mode.icon" /></el-icon>
+            <el-icon :size="18"><Guide /></el-icon>
           </span>
           <div class="path-card__heading">
-            <h3>{{ mode.title }}</h3>
-            <p>{{ mode.desc }}</p>
+            <h3>今日任务清单</h3>
+            <p>按「掌握度越低 + 权重越高」排序；前驱知识点未达标（&lt; 0.6）的知识点会顺延到明天</p>
           </div>
-          <span class="path-card__count">{{ mode.tasks.length }} 个任务</span>
+          <span class="path-card__count">{{ tasks.length }} 个知识点</span>
         </header>
 
-        <div v-if="!mode.tasks.length" class="path-card__empty">
+        <div v-if="!tasks.length" class="path-card__empty">
           <el-icon><Select /></el-icon>
           当前无推荐任务
         </div>
 
         <div v-else class="path-card__tasks">
           <article
-            v-for="task in mode.tasks"
+            v-for="(task, index) in tasks"
             :key="task.kpId"
             class="path-task"
             :class="{ 'path-task--done': task.status === 'DONE', 'path-task--skipped': task.status === 'SKIPPED' }"
           >
             <div class="path-task__top">
+              <span class="path-task__seq">{{ String(index + 1).padStart(2, '0') }}</span>
               <span class="path-task__kp">{{ task.kpName }}</span>
               <el-tag size="small" :type="pathStatusMeta(task.status).type" effect="light" round>
                 {{ pathStatusMeta(task.status).label }}
@@ -62,23 +64,18 @@
             <div class="path-task__meta">
               <span><el-icon><List /></el-icon>{{ task.exerciseCount || 5 }} 题</span>
               <span><el-icon><Timer /></el-icon>{{ task.estimatedMinutes || 15 }} 分钟</span>
-              <span><el-icon><TrendCharts /></el-icon>{{ percentNumber(task.score) }}%</span>
+              <span><el-icon><TrendCharts /></el-icon>掌握度 {{ percentNumber(task.mastery ?? task.score) }}%</span>
+              <span v-if="task.skippedCount"><el-icon><RefreshLeft /></el-icon>已跳过 {{ task.skippedCount }} 次</span>
             </div>
             <div v-if="task.degraded" class="path-task__degraded">
               <el-icon><InfoFilled /></el-icon>
-              掌握度数据不足，已降级为基础推荐
+              该知识点已被跳过 3 次，本次降级为基础推荐（不再继续往后排）
             </div>
             <footer class="path-task__actions">
-              <el-button type="primary" size="small" :plain="task.status === 'DONE'" @click="startTask(task, mode)">
+              <el-button type="primary" size="small" :plain="task.status === 'DONE'" @click="startTask(task)">
                 {{ task.status === 'DONE' ? '再练一次' : '开始练习' }}
               </el-button>
-              <el-button
-                v-if="task.status === 'TODO'"
-                size="small"
-                text
-                type="info"
-                @click="skip(task)"
-              >
+              <el-button v-if="task.status === 'TODO'" size="small" text type="info" @click="skip(task)">
                 跳过
               </el-button>
             </footer>
@@ -91,8 +88,12 @@
       <div class="card__head">
         <div>
           <h3 class="card__title">近 7 天路径完成记录</h3>
-          <p class="card__sub">用于回顾学习节奏，跳过的任务会在下次评估时重新安排</p>
+          <p class="card__sub">{{ historySummary.explain || '用于回顾学习节奏，跳过的任务会在下次评估时重新安排' }}</p>
         </div>
+        <span class="history-summary">
+          完成 {{ historySummary.done || 0 }} / {{ historySummary.total || 0 }} 个任务 ·
+          完成率 {{ percentNumber(historySummary.doneRate) }}%
+        </span>
       </div>
       <div v-if="!history.length" class="history-empty">
         <EmptyState compact title="暂无历史记录" description="完成今日任务后，这里会出现记录。" />
@@ -100,24 +101,24 @@
       <div v-else class="history-list">
         <div v-for="day in history" :key="day.date" class="history-row">
           <div class="history-row__date">
-            <strong>{{ String(day.date || '').slice(5) }}</strong>
+            <strong>{{ day.label || String(day.date || '').slice(5) }}</strong>
             <span>{{ day.date ? weekday(day.date) : '' }}</span>
           </div>
           <div class="history-row__body">
             <div class="history-row__tasks">
               <span
-                v-for="t in day.tasks"
+                v-for="t in day.items"
                 :key="t.kpId"
                 class="history-chip"
                 :class="`history-chip--${(t.status || 'todo').toLowerCase()}`"
               >
                 {{ t.kpName }}
               </span>
-              <span v-if="!day.tasks?.length" class="muted">未生成任务</span>
+              <span v-if="!day.items?.length" class="muted">当天未生成任务</span>
             </div>
             <span class="history-row__summary">
-              完成 {{ day.doneCount ?? (day.tasks || []).filter((t) => t.status === 'DONE').length }} /
-              {{ day.tasks?.length || 0 }}
+              完成 {{ day.done || 0 }} / {{ day.total || 0 }}
+              <template v-if="day.skipped">· 跳过 {{ day.skipped }}</template>
             </span>
           </div>
         </div>
@@ -129,66 +130,33 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useCourse } from '@/composables/useCourse'
 import { fetchPathHistory, fetchTodayPath, skipPathTask } from '@/api/student'
-import { pathStatusMeta, percentNumber, toList } from '@/utils/format'
+import { formatDate, pathStatusMeta, percentNumber, toList } from '@/utils/format'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PlanPracticeDialog from '@/components/PlanPracticeDialog.vue'
 import StatCard from '@/components/StatCard.vue'
 
+const { courseId, course } = useCourse()
 const loading = ref(true)
 const pathData = ref(null)
-const history = ref([])
+const historyData = ref(null)
 const planVisible = ref(false)
 const planTask = ref(null)
 
-const MODES = [
-  {
-    key: 'BASE',
-    title: '夯实基础',
-    desc: '从最薄弱的前驱知识点入手，补齐概念与基本题型',
-    icon: 'School',
-    tone: 'brand'
-  },
-  {
-    key: 'FOCUS',
-    title: '专项突破',
-    desc: '聚焦高频错因与中等难度题，短周期内快速提分',
-    icon: 'Aim',
-    tone: 'warning'
-  },
-  {
-    key: 'ADVANCE',
-    title: '能力提升',
-    desc: '挑战综合应用题，建立知识点之间的联系',
-    icon: 'TrophyBase',
-    tone: 'success'
-  }
-]
-
+const courseName = computed(() => course.value?.courseName || pathData.value?.course?.courseName || '')
 const tasks = computed(() => toList(pathData.value?.tasks))
 const generatedAt = computed(() => pathData.value?.generatedAt || '')
+const history = computed(() => toList(historyData.value?.items))
+const historySummary = computed(() => historyData.value?.summary || {})
 
 const doneCount = computed(() => tasks.value.filter((t) => t.status === 'DONE').length)
 const doneRate = computed(() => (tasks.value.length ? Math.round((doneCount.value / tasks.value.length) * 100) : 0))
 const estimatedMinutes = computed(() => tasks.value.reduce((sum, t) => sum + (Number(t.estimatedMinutes) || 15), 0))
-const weakTaskCount = computed(() => tasks.value.filter((t) => Number(t.score) < 0.6).length)
-
-const modes = computed(() =>
-  MODES.map((mode, index) => {
-    const explicit = tasks.value.filter((t) => t.mode === mode.key)
-    const assigned = explicit.length
-      ? explicit
-      : tasks.value.filter((t, i) => {
-          if (tasks.value.some((x) => x.mode)) return false
-          if (index === MODES.length - 1) return i >= index
-          return i === index
-        })
-    return { ...mode, tasks: assigned }
-  })
-)
+const weakTaskCount = computed(() => tasks.value.filter((t) => Number(t.mastery ?? t.score) < 0.6).length)
 
 function weekday(dateStr) {
   const date = new Date(String(dateStr).replace(/-/g, '/'))
@@ -196,13 +164,13 @@ function weekday(dateStr) {
   return `周${'日一二三四五六'[date.getDay()]}`
 }
 
-function startTask(task, mode) {
+function startTask(task) {
   planTask.value = {
     kpId: task.kpId,
     kpName: task.kpName,
     exerciseCount: task.exerciseCount,
     estimatedMinutes: task.estimatedMinutes,
-    reason: task.reason || mode.desc
+    reason: task.reason
   }
   planVisible.value = true
 }
@@ -228,26 +196,24 @@ async function skip(task) {
 
 async function load() {
   loading.value = true
-  const [pathRes, historyRes] = await Promise.allSettled([fetchTodayPath(), fetchPathHistory(7)])
+  const cid = courseId.value
+  const [pathRes, historyRes] = await Promise.allSettled([
+    fetchTodayPath(cid),
+    fetchPathHistory(7, cid)
+  ])
   if (pathRes.status === 'fulfilled') pathData.value = pathRes.value
-  if (historyRes.status === 'fulfilled') {
-    const data = historyRes.value
-    const list = Array.isArray(data) ? data : data?.days || data?.items || []
-    history.value = list.map((day) => ({
-      ...day,
-      tasks: toList(day.tasks || day.records)
-    }))
-  }
+  if (historyRes.status === 'fulfilled') historyData.value = historyRes.value
   loading.value = false
 }
 
 onMounted(load)
+watch(courseId, load)
 </script>
 
 <style scoped>
 .path-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -259,10 +225,10 @@ onMounted(load)
   border-top-color: var(--brand);
 }
 .path-card--warning {
-  border-top-color: #f79009;
+  border-top-color: var(--warning);
 }
 .path-card--success {
-  border-top-color: #12b76a;
+  border-top-color: var(--success);
 }
 .path-card__head {
   display: flex;
@@ -284,11 +250,11 @@ onMounted(load)
 }
 .path-card--warning .path-card__icon {
   color: #b54708;
-  background: #fff6e8;
+  background: var(--warning-soft);
 }
 .path-card--success .path-card__icon {
-  color: #0b8a64;
-  background: #eafaf3;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .path-card__heading {
   flex: 1;
@@ -301,13 +267,13 @@ onMounted(load)
 }
 .path-card__heading p {
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--muted);
 }
 .path-card__count {
   flex: none;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
   padding-top: 3px;
 }
@@ -322,7 +288,7 @@ onMounted(load)
   justify-content: center;
   gap: 6px;
   padding: 30px 0 36px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 
@@ -330,12 +296,12 @@ onMounted(load)
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
-  background: #fbfcff;
+  background: var(--surface-2);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .path-task:hover {
-  border-color: #cddcf8;
-  box-shadow: 0 8px 20px -18px rgba(27, 49, 89, 0.5);
+  border-color: var(--brand-200);
+  box-shadow: 0 8px 20px -18px rgba(88, 54, 23, 0.5);
 }
 .path-task--done {
   background: #f7fbf9;
@@ -347,8 +313,21 @@ onMounted(load)
 .path-task__top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  justify-content: flex-start;
+}
+.path-task__top .el-tag {
+  margin-left: auto;
+}
+.path-task__seq {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--brand);
+  background: var(--brand-50);
+  border-radius: 4px;
+  padding: 1px 5px;
 }
 .path-task__kp {
   font-size: 13px;
@@ -357,7 +336,7 @@ onMounted(load)
 }
 .path-task__reason {
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--muted);
   min-height: 36px;
@@ -367,7 +346,7 @@ onMounted(load)
   align-items: center;
   gap: 10px;
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
   flex-wrap: wrap;
 }
@@ -383,7 +362,7 @@ onMounted(load)
   margin-top: 7px;
   padding: 4px 7px;
   border-radius: 5px;
-  font-size: 10.5px;
+  font-size: 13px;
   color: #b54708;
   background: #fffaeb;
 }
@@ -411,7 +390,7 @@ onMounted(load)
   align-items: center;
   gap: 14px;
   padding: 11px 4px;
-  border-bottom: 1px solid #f2f5fa;
+  border-bottom: 1px solid var(--bg);
 }
 .history-row:last-child {
   border-bottom: none;
@@ -430,7 +409,7 @@ onMounted(load)
   font-variant-numeric: tabular-nums;
 }
 .history-row__date span {
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .history-row__body {
@@ -447,15 +426,15 @@ onMounted(load)
   gap: 6px;
 }
 .history-chip {
-  font-size: 11px;
+  font-size: 13px;
   padding: 2px 8px;
   border-radius: 20px;
   color: var(--ink-2);
-  background: #f2f5fa;
+  background: var(--bg);
 }
 .history-chip--done {
-  color: #08795a;
-  background: #eafaf3;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .history-chip--skipped {
   color: var(--muted);
@@ -464,17 +443,24 @@ onMounted(load)
 }
 .history-row__summary {
   flex: none;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .history-empty {
   padding: 8px 0 14px;
 }
+.history-summary {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
 
 @media (max-width: 1180px) {
   .path-grid {
-    grid-template-columns: repeat(3, minmax(200px, 1fr));
-    overflow-x: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
   }
 }
 @media (max-width: 1024px) {

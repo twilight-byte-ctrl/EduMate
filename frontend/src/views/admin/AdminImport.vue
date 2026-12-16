@@ -160,7 +160,7 @@
             <span class="muted">{{ formatDate(row.createdAt, true) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="130" align="right">
+        <el-table-column label="操作" fixed="right" width="130" align="right">
           <template #default="{ row }">
             <el-button
               v-if="row.failed"
@@ -431,12 +431,12 @@ onMounted(() => loadTasks(1))
 }
 .type-item:hover {
   border-color: var(--brand-line);
-  background: #fbfdff;
+  background: var(--surface-2);
 }
 .type-item.is-active {
   border-color: var(--brand);
   background: var(--brand-soft);
-  box-shadow: 0 0 0 2px rgba(47, 111, 235, 0.08);
+  box-shadow: 0 0 0 2px rgba(225, 94, 23, 0.08);
 }
 .type-item__icon {
   flex: none;
@@ -457,11 +457,11 @@ onMounted(() => loadTasks(1))
   gap: 2px;
 }
 .type-item__body strong {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 .type-item__body small {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -477,18 +477,18 @@ onMounted(() => loadTasks(1))
   padding: 24px 16px;
   border-radius: 12px;
   border-color: #dbe5f4;
-  background: #fbfcfe;
+  background: var(--surface-2);
 }
 .upload-zone :deep(.el-upload-dragger:hover) {
   border-color: var(--brand);
 }
 .upload-zone__icon {
   font-size: 34px;
-  color: #9db4d8;
+  color: var(--line-strong);
   margin-bottom: 8px;
 }
 .upload-zone__text {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .upload-zone__text em {
@@ -498,7 +498,7 @@ onMounted(() => loadTasks(1))
 }
 .upload-zone__hint {
   margin-top: 5px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .progress-box {
@@ -507,7 +507,7 @@ onMounted(() => loadTasks(1))
 .progress-box__text {
   display: block;
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .upload-actions {
@@ -524,7 +524,7 @@ onMounted(() => loadTasks(1))
   margin-top: 6px;
 }
 .result-errors__title {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
   margin-bottom: 4px;
 }
@@ -533,7 +533,7 @@ onMounted(() => loadTasks(1))
   padding-left: 17px;
   display: grid;
   gap: 3px;
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .tasks-card {
@@ -551,7 +551,7 @@ onMounted(() => loadTasks(1))
 .task-stats {
   display: flex;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .task-stats__ok {

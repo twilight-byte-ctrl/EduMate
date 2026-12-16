@@ -8,6 +8,7 @@ import com.xuelian.edumate.common.ErrorCodes;
 import com.xuelian.edumate.common.Jsons;
 import com.xuelian.edumate.common.PageResult;
 import com.xuelian.edumate.common.Sql;
+import com.xuelian.edumate.meta.EnrollmentService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -24,10 +25,14 @@ import java.util.concurrent.Executors;
 public class QaService {
 
     private static final String SYSTEM_PROMPT = """
-            你是“智学伴”学习平台的辅导老师。要求：
-            1. 使用中文，坚持启发式教学，不直接给出最终答案；
-            2. 先点出关键概念与解题思路，再提一个引导性问题；
-            3. 控制在 180 字以内，公式用纯文本表示。
+            你是“智学伴”平台的课程辅导老师，只能依据【参考资料】作答，不得编造资料中没有的定义、结论或公式。
+            回答规则：
+            1. 先判断问题类型（概念理解 / 解题 / 学习规划），再按类型组织答案；
+            2. 概念题：一句话给出定义 → 成立条件与常见误区 → 一个最小例子；
+            3. 解题题：先给思路提纲，再给关键步骤，不直接抛出最终答案，最后给一个自我检查问题；
+            4. 资料中没有的内容，直接说明“这部分知识库暂未收录”，并给出可替代的学习建议；
+            5. 结合【对话历史】理解「它 / 这个 / 继续」等指代；指代仍不明确时先反问一句；
+            6. 中文作答，180～320 字，分点呈现，公式用纯文本，结尾给一句下一步可执行的建议。
             """;
 
     private final Sql sql;
@@ -35,21 +40,24 @@ public class QaService {
     private final LlmClient llm;
     private final MasteryService mastery;
     private final RecommendService recommend;
+    private final EnrollmentService enrollment;
     private final ExecutorService executor = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "qa-stream");
         t.setDaemon(true);
         return t;
     });
 
-    public QaService(Sql sql, RagService rag, LlmClient llm, MasteryService mastery, RecommendService recommend) {
+    public QaService(Sql sql, RagService rag, LlmClient llm, MasteryService mastery,
+                     RecommendService recommend, EnrollmentService enrollment) {
         this.sql = sql;
         this.rag = rag;
         this.llm = llm;
         this.mastery = mastery;
         this.recommend = recommend;
+        this.enrollment = enrollment;
     }
 
-    public Map<String, Object> ask(long studentId, String question, Long exerciseId, String mode) {
+    public Map<String, Object> ask(long studentId, String question, Long exerciseId, String mode, Long courseIdArg) {
         if (question == null || question.isBlank()) {
             throw BizException.badRequest(ErrorCodes.QA_TOO_LONG, "问题不能为空");
         }
@@ -57,35 +65,35 @@ public class QaService {
         if (q.length() > 500) {
             throw BizException.badRequest(ErrorCodes.QA_TOO_LONG, "问题请控制在 500 字以内");
         }
-        long courseId = courseOf(studentId);
+        EnrollmentService.Enrollment course = enrollment.resolve(studentId, courseIdArg);
+        long courseId = course.courseId();
         Map<String, Object> exercise = exerciseId == null ? null
                 : sql.row("SELECT id, title, stem, kp_ids FROM exercise WHERE id = ?", exerciseId);
-        StringBuilder query = new StringBuilder(q);
-        if (exercise != null) {
-            query.append(' ').append(exercise.get("title")).append(' ').append(exercise.get("stem"));
-        }
         long start = System.currentTimeMillis();
-        List<Map<String, Object>> citations = rag.search(courseId, query.toString(), 3);
-        String context = buildContext(citations);
+        List<Map<String, Object>> citations = rag.searchRelevant(courseId, retrievalQuery(studentId, q, exercise), 3);
+        boolean outOfScope = citations.isEmpty();
         String weak = weakPoints(studentId, courseId);
-        String prompt = "学生问题：" + q + "\n\n参考知识库：\n" + (context.isBlank() ? "（无匹配资料）" : context)
-                + "\n\n学生薄弱知识点：" + (weak.isBlank() ? "暂无" : weak)
-                + (exercise == null ? "" : "\n关联题目：" + exercise.get("stem"));
         boolean degraded = false;
         String answer;
-        if (llm.available()) {
+        String model;
+        if (outOfScope) {
+            answer = outOfScopeReply(courseId, weak);
+            model = "local-scope-guard";
+        } else if (llm.available()) {
             try {
-                answer = llm.chat(SYSTEM_PROMPT, prompt);
+                answer = llm.chat(SYSTEM_PROMPT, buildPrompt(studentId, q, citations, weak, exercise));
+                model = llm.model();
             } catch (LlmClient.LlmException e) {
                 degraded = true;
+                model = "local-fallback";
                 answer = degradedAnswer(citations, weak);
             }
         } else {
             degraded = true;
+            model = "local-fallback";
             answer = degradedAnswer(citations, weak);
         }
         long latency = System.currentTimeMillis() - start;
-        String model = degraded ? "local-fallback" : llm.model();
 
         List<Map<String, Object>> recommended = recommended(studentId, exerciseId, courseId);
         long id = sql.insert("""
@@ -104,15 +112,18 @@ public class QaService {
         data.put("degraded", degraded);
         data.put("model", model);
         data.put("latencyMs", latency);
+        data.put("scope", outOfScope ? "OUT_OF_SCOPE" : "IN_SCOPE");
+        data.put("course", course.toMap());
+        data.put("suggestions", outOfScope ? scopeSuggestions(courseId) : List.of());
         return data;
     }
 
-    public SseEmitter stream(long studentId, String question, Long exerciseId) {
+    public SseEmitter stream(long studentId, String question, Long exerciseId, Long courseIdArg) {
         if (question == null || question.trim().isEmpty()) {
             throw BizException.badRequest(ErrorCodes.QA_TOO_LONG, "问题不能为空");
         }
         SseEmitter emitter = new SseEmitter(180_000L);
-        executor.submit(() -> runStream(studentId, question.trim(), exerciseId, emitter));
+        executor.submit(() -> runStream(studentId, question.trim(), exerciseId, courseIdArg, emitter));
         return emitter;
     }
 
@@ -120,10 +131,11 @@ public class QaService {
      * 真流式：先推 meta，再按模型增量逐 token 推 delta，最后推 done。
      * 首字延迟从“整段回答生成完”降到“第一个 token 到达”；模型异常时退回本地知识库降级回答。
      */
-    private void runStream(long studentId, String question, Long exerciseId, SseEmitter emitter) {
+    private void runStream(long studentId, String question, Long exerciseId, Long courseIdArg, SseEmitter emitter) {
         long start = System.currentTimeMillis();
         try {
-            long courseId = courseOf(studentId);
+            EnrollmentService.Enrollment course = enrollment.resolve(studentId, courseIdArg);
+            long courseId = course.courseId();
             Map<String, Object> exercise = exerciseId == null ? null
                     : sql.row("SELECT id, title, stem, kp_ids FROM exercise WHERE id = ?", exerciseId);
             String smallTalk = smallTalkReply(question);
@@ -131,34 +143,37 @@ public class QaService {
             String weak = "";
             String model = llm.model();
             boolean degraded = false;
+            boolean outOfScope = false;
             StringBuilder answer = new StringBuilder();
 
             if (smallTalk != null) {
                 citations = List.of();
                 model = "local-greeting";
             } else {
-                StringBuilder query = new StringBuilder(question);
-                if (exercise != null) {
-                    query.append(' ').append(exercise.get("title")).append(' ').append(exercise.get("stem"));
-                }
-                citations = rag.search(courseId, query.toString(), 3);
+                citations = rag.searchRelevant(courseId, retrievalQuery(studentId, question, exercise), 3);
+                outOfScope = citations.isEmpty();
                 weak = weakPoints(studentId, courseId);
             }
 
             Map<String, Object> meta = new LinkedHashMap<>();
-            meta.put("model", smallTalk != null ? model : (llm.available() ? model : "local-fallback"));
-            meta.put("degraded", smallTalk == null && !llm.available());
+            meta.put("model", smallTalk != null ? model : (outOfScope ? "local-scope-guard"
+                    : (llm.available() ? model : "local-fallback")));
+            meta.put("degraded", smallTalk == null && !outOfScope && !llm.available());
             meta.put("retrieved", citations.size());
+            meta.put("scope", outOfScope ? "OUT_OF_SCOPE" : (smallTalk != null ? "SMALL_TALK" : "IN_SCOPE"));
+            meta.put("course", course.toMap());
             emitter.send(SseEmitter.event().name("meta").data(meta));
 
             if (smallTalk != null) {
                 answer.append(smallTalk);
                 emitter.send(SseEmitter.event().name("delta").data(Map.of("content", smallTalk)));
+            } else if (outOfScope) {
+                String reply = outOfScopeReply(courseId, weak);
+                answer.append(reply);
+                emitter.send(SseEmitter.event().name("delta").data(Map.of("content", reply)));
+                model = "local-scope-guard";
             } else if (llm.available()) {
-                String prompt = "学生问题：" + question + "\n\n参考知识库：\n"
-                        + (buildContext(citations).isBlank() ? "（无匹配资料）" : buildContext(citations))
-                        + "\n\n学生薄弱知识点：" + (weak.isBlank() ? "暂无" : weak)
-                        + (exercise == null ? "" : "\n关联题目：" + exercise.get("stem"));
+                String prompt = buildPrompt(studentId, question, citations, weak, exercise);
                 try {
                     llm.streamChat(SYSTEM_PROMPT, prompt, delta -> {
                         answer.append(delta);
@@ -178,7 +193,7 @@ public class QaService {
                 model = "local-fallback";
             }
 
-            if (smallTalk == null && (degraded || answer.length() == 0)) {
+            if (smallTalk == null && !outOfScope && (degraded || answer.length() == 0)) {
                 degraded = true;
                 model = "local-fallback";
                 String fallback = degradedAnswer(citations, weak);
@@ -206,6 +221,9 @@ public class QaService {
             done.put("degraded", degraded);
             done.put("model", model);
             done.put("latencyMs", latency);
+            done.put("scope", outOfScope ? "OUT_OF_SCOPE" : (smallTalk != null ? "SMALL_TALK" : "IN_SCOPE"));
+            done.put("course", course.toMap());
+            done.put("suggestions", outOfScope ? scopeSuggestions(courseId) : List.of());
             emitter.send(SseEmitter.event().name("done").data(done));
             emitter.complete();
         } catch (Exception e) {
@@ -310,10 +328,116 @@ public class QaService {
     }
 
     private long courseOf(long studentId) {
+        return enrollment.resolve(studentId, null).courseId();
+    }
+
+    /** 追问（「它/这个/继续/为什么」等）把上一问拼进检索词，解决代词无指代对象的问题。 */
+    private String retrievalQuery(long studentId, String question, Map<String, Object> exercise) {
+        StringBuilder q = new StringBuilder();
+        String previous = lastQuestion(studentId);
+        if (previous != null && isFollowUp(question)) {
+            q.append(previous).append(' ');
+        }
+        q.append(question);
+        if (exercise != null) {
+            q.append(' ').append(exercise.get("title")).append(' ').append(exercise.get("stem"));
+        }
+        return q.toString();
+    }
+
+    private boolean isFollowUp(String question) {
+        String q = question.replaceAll("\\s", "");
+        if (q.length() > 14) {
+            return false;
+        }
+        for (String marker : new String[]{"它", "这个", "那个", "这题", "那题", "继续", "为什么", "怎么", "还有", "举个例子", "详细", "再讲", "不懂"}) {
+            if (q.contains(marker)) {
+                return true;
+            }
+        }
+        return q.length() <= 6;
+    }
+
+    private String lastQuestion(long studentId) {
         Map<String, Object> row = sql.row("""
-                SELECT c.course_id FROM student s JOIN clazz c ON c.id = s.class_id WHERE s.id = ?
+                SELECT question FROM qa_log WHERE student_id = ?
+                ORDER BY created_at DESC, id DESC LIMIT 1
                 """, studentId);
-        return row == null ? 0 : Sql.asLong(row.get("courseId"), 0);
+        return row == null ? null : String.valueOf(row.get("question"));
+    }
+
+    private String recentDialog(long studentId) {
+        List<Map<String, Object>> rows = sql.rows("""
+                SELECT question, answer FROM qa_log
+                WHERE student_id = ? AND answer IS NOT NULL AND answer <> ''
+                ORDER BY created_at DESC, id DESC LIMIT 2
+                """, studentId);
+        List<String> lines = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            String a = String.valueOf(row.get("answer"));
+            if (a.length() > 120) {
+                a = a.substring(0, 120) + "…";
+            }
+            lines.add(0, "问：" + row.get("question") + "\n答：" + a);
+        }
+        return String.join("\n", lines);
+    }
+
+    private String buildPrompt(long studentId, String question, List<Map<String, Object>> citations,
+                               String weak, Map<String, Object> exercise) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【参考资料】\n").append(buildContext(citations));
+        String history = recentDialog(studentId);
+        if (!history.isBlank()) {
+            sb.append("\n\n【对话历史】\n").append(history);
+        }
+        sb.append("\n\n【学生薄弱知识点】").append(weak.isBlank() ? "暂无" : weak);
+        if (exercise != null) {
+            sb.append("\n【关联题目】").append(String.valueOf(exercise.get("stem")));
+        }
+        sb.append("\n\n【学生问题】").append(question);
+        return sb.toString();
+    }
+
+    /** 超出知识库范围时不调用大模型，直接隔离并引导回课程知识点（避免编造答案）。 */
+    private String outOfScopeReply(long courseId, String weak) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("这个问题暂时不在本课程知识库的覆盖范围内，我不能凭空编一个答案以免误导你。\n\n");
+        sb.append("可以换个问法，我就能帮上忙：\n");
+        sb.append("1. 落到具体知识点，例如「").append(sampleTopic(courseId)).append("」怎么理解；\n");
+        sb.append("2. 把题目原文发给我，我按「思路 → 关键步骤 → 检查点」拆解；\n");
+        if (weak != null && !weak.isBlank()) {
+            sb.append("3. 你近期在「").append(weak).append("」上偏弱，可以直接说「带我把这个知识点过一遍」；\n");
+        } else {
+            sb.append("3. 说「帮我排今天的任务」，我按课程知识点给出练习顺序；\n");
+        }
+        sb.append("\n本课程已收录：").append(topics(courseId)).append("。");
+        return sb.toString();
+    }
+
+    private String sampleTopic(long courseId) {
+        List<Map<String, Object>> rows = sql.rows(
+                "SELECT name FROM knowledge_point WHERE course_id = ? ORDER BY id LIMIT 1", courseId);
+        return rows.isEmpty() ? "线性表" : String.valueOf(rows.get(0).get("name"));
+    }
+
+    private String topics(long courseId) {
+        List<Map<String, Object>> rows = sql.rows(
+                "SELECT name FROM knowledge_point WHERE course_id = ? ORDER BY id", courseId);
+        List<String> names = new ArrayList<>();
+        rows.forEach(r -> names.add(String.valueOf(r.get("name"))));
+        return names.isEmpty() ? "暂无知识点" : String.join("、", names);
+    }
+
+    private List<String> scopeSuggestions(long courseId) {
+        List<String> list = new ArrayList<>();
+        for (Map<String, Object> row : sql.rows(
+                "SELECT name FROM knowledge_point WHERE course_id = ? ORDER BY id LIMIT 3", courseId)) {
+            list.add("试着问「" + row.get("name") + "」的概念或例题");
+        }
+        list.add("把题目原文发给我，我按思路拆解");
+        list.add("说「帮我排今天的任务」，按薄弱点生成练习顺序");
+        return list;
     }
 
     public PageResult history(long studentId, int page, int size) {

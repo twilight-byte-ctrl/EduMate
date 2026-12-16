@@ -86,6 +86,10 @@ export function fetchDataQuality() {
   return http.get('/admin/data-quality')
 }
 
+export function fetchQualityHistory() {
+  return http.get('/admin/data-quality/history', { silent: true })
+}
+
 export function runEtl() {
   return http.post('/admin/etl/run')
 }

@@ -1,23 +1,24 @@
 <template>
   <div class="page dashboard">
-    <PageHeader :title="`${greetingText}，${displayName}`" :subtitle="subtitle">
-      <template #tag>
-        <el-tag v-if="className" effect="plain" round>{{ className }}</el-tag>
-      </template>
+    <PageHeader campus :title="`${greetingText}，${displayName}`" :subtitle="subtitle">
       <el-button type="primary" @click="goPractice">
         <el-icon><EditPen /></el-icon>
         开始练习
+      </el-button>
+      <el-button @click="$router.push('/student/qa')">
+        <el-icon><ChatDotRound /></el-icon>
+        智能答疑
       </el-button>
     </PageHeader>
 
     <div class="stat-grid" v-loading="loading">
       <StatCard
-        label="本周学习时长"
+        label="近 7 天学习时长"
         :value="formatMinutes(studyMinutes)"
         suffix=""
         icon="Timer"
         tone="brand"
-        :sub="`累计答题 ${summary.totalAnswers || 0} 次`"
+        :sub="`本课程作答 ${weeklySummary.answers ?? 0} 次`"
       />
       <StatCard
         label="平均掌握度"
@@ -33,7 +34,7 @@
         suffix="%"
         icon="Aim"
         tone="purple"
-        :sub="`薄弱知识点 ${summary.weakCount || weakKps.length} 个`"
+        :sub="`薄弱知识点 ${summary.weakCount ?? weakKps.length} 个`"
       />
       <StatCard
         label="学习天数"
@@ -45,12 +46,14 @@
       />
     </div>
 
-    <div class="grid grid-2-1">
+    <div class="grid grid-2-1 study-grid">
       <section class="card card--pad" v-loading="loading">
         <div class="card__head">
           <div>
             <h3 class="card__title">今日学习路径</h3>
-            <p class="card__sub">根据掌握度与知识点依赖动态生成，建议按顺序完成</p>
+            <p class="card__sub">
+              近 7 天已完成 {{ pathDone7d }} 个任务
+            </p>
           </div>
           <el-button text type="primary" @click="$router.push('/student/path')">
             完整路径
@@ -86,7 +89,7 @@
                 <i></i>
                 <span>预计 {{ task.estimatedMinutes || 15 }} 分钟</span>
                 <i></i>
-                <span>当前掌握度 {{ percentNumber(task.score) }}%</span>
+                <span>当前掌握度 {{ percentNumber(task.mastery ?? task.score) }}%</span>
               </div>
             </div>
             <el-button
@@ -103,6 +106,45 @@
         </div>
       </section>
 
+      <section class="card card--pad" v-loading="loading">
+        <div class="card__head">
+          <div>
+            <h3 class="card__title">掌握度概览</h3>
+            <p class="card__sub">共评估 {{ summary.evaluatedKp || 0 }} 个知识点</p>
+          </div>
+          <el-button text type="primary" @click="$router.push('/student/profile')">
+            学习画像
+            <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+          </el-button>
+        </div>
+        <div class="mastery-wrap">
+          <BaseChart v-if="groups.length" :option="donutOption" :height="172" />
+          <EmptyState
+            v-else-if="profileError"
+            compact
+            title="掌握度加载失败"
+            description="可能是登录状态过期或服务暂时不可用，请重试。"
+          >
+            <el-button size="small" @click="load">重新加载</el-button>
+          </EmptyState>
+          <EmptyState v-else compact title="暂无掌握度数据" description="完成练习后即可看到知识点掌握情况。" />
+          <div v-if="groups.length" class="mastery-legend">
+            <div v-for="item in statusSummary" :key="item.label" class="mastery-legend__item">
+              <span class="mastery-legend__dot" :style="{ background: item.color }"></span>
+              <span class="mastery-legend__label">{{ item.label }}</span>
+              <strong>{{ item.count }}</strong>
+              <span class="mastery-legend__pct">{{ item.pct }}%</span>
+            </div>
+            <div v-if="weeklySummary.masteryChange != null" class="mastery-delta" :class="{ 'is-down': masteryDelta < 0 }">
+              <el-icon><TopRight v-if="masteryDelta >= 0" /><BottomRight v-else /></el-icon>
+              近 7 天 {{ masteryDelta >= 0 ? '+' : '' }}{{ percentNumber(masteryDelta, 1) }} 个百分点
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="grid grid-2">
       <section class="card card--pad" v-loading="loading">
         <div class="card__head">
           <div>
@@ -129,41 +171,10 @@
             <div class="notice__body">
               <p class="notice__title">{{ item.title }}</p>
               <p class="notice__content">{{ item.content }}</p>
-              <span class="notice__time">{{ item.time }}</span>
+              <span class="notice__time">{{ formatDate(item.time, true) }}</span>
             </div>
           </li>
         </ul>
-      </section>
-    </div>
-
-    <div class="grid grid-2-1">
-      <section class="card card--pad" v-loading="loading">
-        <div class="card__head">
-          <div>
-            <h3 class="card__title">掌握度概览</h3>
-            <p class="card__sub">已掌握 / 学习中 / 薄弱 知识点占比</p>
-          </div>
-          <el-button text type="primary" @click="$router.push('/student/profile')">
-            学习画像
-            <el-icon class="el-icon--right"><ArrowRight /></el-icon>
-          </el-button>
-        </div>
-        <div class="mastery-wrap">
-          <BaseChart v-if="groups.length" :option="donutOption" :height="236" />
-          <EmptyState v-else compact title="暂无掌握度数据" description="完成练习后即可看到知识点掌握情况。" />
-          <div v-if="groups.length" class="mastery-legend">
-            <div v-for="item in statusSummary" :key="item.label" class="mastery-legend__item">
-              <span class="mastery-legend__dot" :style="{ background: item.color }"></span>
-              <span class="mastery-legend__label">{{ item.label }}</span>
-              <strong>{{ item.count }}</strong>
-              <span class="mastery-legend__pct">{{ item.pct }}%</span>
-            </div>
-            <div class="mastery-delta" :class="{ 'is-down': masteryDelta < 0 }">
-              <el-icon><TopRight v-if="masteryDelta >= 0" /><BottomRight v-else /></el-icon>
-              较上周 {{ masteryDelta >= 0 ? '+' : '' }}{{ percentNumber(masteryDelta) }}%
-            </div>
-          </div>
-        </div>
       </section>
 
       <section class="card card--pad" v-loading="loading">
@@ -249,9 +260,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { store, currentStudentId } from '@/store'
+import { useCourse } from '@/composables/useCourse'
 import {
   fetchMistakes,
   fetchNotifications,
@@ -260,11 +272,11 @@ import {
   fetchWeeklyReport
 } from '@/api/student'
 import {
+  formatDate,
   formatMinutes,
   greeting,
   masteryColor,
   percentNumber,
-  pick,
   toList
 } from '@/utils/format'
 import BaseChart from '@/components/BaseChart.vue'
@@ -275,8 +287,10 @@ import PlanPracticeDialog from '@/components/PlanPracticeDialog.vue'
 import StatCard from '@/components/StatCard.vue'
 
 const router = useRouter()
+const { courseId } = useCourse()
 const loading = ref(true)
 const profile = ref(null)
+const profileError = ref(false)
 const pathData = ref(null)
 const weekly = ref({})
 const mistakes = ref([])
@@ -286,30 +300,32 @@ const planVisible = ref(false)
 const planTask = ref(null)
 
 const displayName = computed(() => store.user?.name || store.user?.username || '同学')
-const className = computed(() => profile.value?.student?.className || store.user?.className || '')
 const greetingText = computed(() => greeting())
 const subtitle = computed(() => {
   const today = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
-  return `${className.value || '当前班级'} · ${today} · 保持节奏，今天也有小进步`
+  const remaining = pathTasks.value.filter(task => task.status !== 'DONE' && task.status !== 'SKIPPED').length
+  return `${today} · ${remaining ? '今天还有 ' + remaining + ' 个学习任务' : '按自己的节奏，继续学习吧'}`
 })
 
 const summary = computed(() => profile.value?.summary || {})
 const groups = computed(() => profile.value?.groups || [])
-const studyMinutes = computed(() => pick(weekly.value, ['minutes', 'studyMinutes', 'totalMinutes'], summary.value.studyMinutes || 0))
-const masteryDelta = computed(() => Number(pick(weekly.value, ['masteryDelta', 'delta'], 0)) || 0)
+const weeklySummary = computed(() => weekly.value?.summary || {})
+const studyMinutes = computed(() => Number(weeklySummary.value.studyMinutes ?? summary.value.studyMinutes ?? 0))
+const masteryDelta = computed(() => Number(weeklySummary.value.masteryChange ?? 0) || 0)
+const pathDone7d = computed(() => Number(summary.value.pathDone7d ?? 0))
 
-const pathTasks = computed(() => toList(pathData.value).slice(0, 3))
+const pathTasks = computed(() => toList(pathData.value?.tasks).slice(0, 3))
 
 const statusSummary = computed(() => {
   const total = groups.value.length || 1
   const count = (statuses) => groups.value.filter((g) => statuses.includes(g.status)).length
-  const mastered = count(['MASTERED'])
-  const learning = count(['BASIC', 'PROFICIENT', 'UNASSESSED'])
+  const mastered = count(['MASTERED', 'PROFICIENT'])
+  const learning = count(['BASIC', 'UNASSESSED'])
   const weak = count(['WEAK'])
   return [
-    { label: '已掌握', count: mastered, pct: Math.round((mastered / total) * 100), color: '#22b07d' },
-    { label: '学习中', count: learning, pct: Math.round((learning / total) * 100), color: '#2f6feb' },
-    { label: '薄弱', count: weak, pct: Math.round((weak / total) * 100), color: '#ef4444' }
+    { label: '已掌握', count: mastered, pct: percentNumber(mastered / total, 1), color: '#268c72' },
+    { label: '学习中', count: learning, pct: percentNumber(learning / total, 1), color: '#e26925' },
+    { label: '薄弱', count: weak, pct: percentNumber(weak / total, 1), color: '#da5045' }
   ]
 })
 
@@ -326,23 +342,22 @@ const weakKps = computed(() => {
 })
 
 const donutOption = computed(() => ({
-  color: ['#22b07d', '#2f6feb', '#ef4444'],
+  color: statusSummary.value.filter((item) => item.count).map((item) => item.color),
   tooltip: { trigger: 'item', formatter: '{b}：{c} 个（{d}%）' },
   legend: { show: false },
   title: {
     text: `${percentNumber(summary.value.avgMastery)}%`,
     subtext: '平均掌握度',
-    left: '30%',
-    top: '38%',
-    textAlign: 'center',
-    textStyle: { fontSize: 26, fontWeight: 700, color: '#1c2739' },
-    subtextStyle: { fontSize: 11, color: '#8a94a6' }
+    left: 'center',
+    top: '33%',
+    textStyle: { fontSize: 26, fontWeight: 700, color: '#322b22' },
+    subtextStyle: { fontSize: 13, color: '#706357' }
   },
   series: [
     {
       type: 'pie',
-      radius: ['62%', '80%'],
-      center: ['30%', '50%'],
+      radius: ['68%', '89%'],
+      center: ['50%', '50%'],
       avoidLabelOverlap: false,
       itemStyle: { borderColor: '#fff', borderWidth: 3, borderRadius: 4 },
       label: { show: false },
@@ -375,14 +390,16 @@ function normalizeNotification(item) {
 
 async function load() {
   loading.value = true
+  const cid = courseId.value
   const results = await Promise.allSettled([
-    fetchProfile(currentStudentId()),
-    fetchTodayPath(),
-    fetchMistakes({ page: 1, size: 5 }),
-    fetchWeeklyReport(),
+    fetchProfile(currentStudentId(), cid),
+    fetchTodayPath(cid),
+    fetchMistakes({ page: 1, size: 5, courseId: cid }),
+    fetchWeeklyReport(cid),
     fetchNotifications({ page: 1, size: 5 })
   ])
   const [profileRes, pathRes, mistakesRes, weeklyRes, noticeRes] = results
+  profileError.value = profileRes.status !== 'fulfilled'
   if (profileRes.status === 'fulfilled') profile.value = profileRes.value
   if (pathRes.status === 'fulfilled') pathData.value = pathRes.value
   if (mistakesRes.status === 'fulfilled') {
@@ -426,11 +443,17 @@ function openNotification(item) {
 }
 
 onMounted(load)
+watch(courseId, load)
 </script>
 
 <style scoped>
+.dashboard > .grid,
 .dashboard .stat-grid {
   margin-bottom: 16px;
+}
+
+@media (min-width: 1101px) {
+  .study-grid { grid-template-columns: minmax(0, 1.85fr) minmax(330px, 1fr); }
 }
 
 .task-list {
@@ -441,19 +464,20 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 14px;
+  padding: 11px 14px;
   border: 1px solid var(--line);
   border-radius: 11px;
-  background: linear-gradient(180deg, #fbfcff, #fff);
+  background: var(--surface-2);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .task:hover {
-  border-color: #cddcf8;
-  box-shadow: 0 6px 18px -14px rgba(27, 49, 89, 0.4);
+  border-color: var(--brand-200);
+  box-shadow: 0 6px 18px -14px rgba(88, 54, 23, 0.4);
 }
 .task--done {
   background: #fafcfb;
 }
+.task:first-child:not(.task--done) .task__index { background: #e76820; color: #fff; }
 .task__index {
   flex: none;
   width: 34px;
@@ -461,7 +485,7 @@ onMounted(load)
   display: grid;
   place-items: center;
   border-radius: 9px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--brand);
   background: var(--brand-50);
@@ -475,13 +499,13 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--ink);
 }
 .task__reason {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.6;
   display: -webkit-box;
@@ -493,15 +517,16 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 7px;
+  flex-wrap: wrap;
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .task__meta i {
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: #c9d2e2;
+  background: var(--line-strong);
 }
 
 .notice-list {
@@ -518,7 +543,7 @@ onMounted(load)
   transition: background 0.15s ease;
 }
 .notice:hover {
-  background: #f6f9ff;
+  background: var(--brand-50);
 }
 .notice__dot {
   flex: none;
@@ -526,17 +551,17 @@ onMounted(load)
   height: 6px;
   margin-top: 6px;
   border-radius: 50%;
-  background: #d3dae6;
+  background: var(--line);
 }
 .notice--unread .notice__dot {
   background: var(--brand);
-  box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.12);
+  box-shadow: 0 0 0 3px rgba(225, 94, 23, 0.12);
 }
 .notice__body {
   min-width: 0;
 }
 .notice__title {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 550;
   color: var(--ink-2);
   overflow: hidden;
@@ -545,7 +570,7 @@ onMounted(load)
 }
 .notice__content {
   margin-top: 1px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.55;
   display: -webkit-box;
@@ -556,34 +581,23 @@ onMounted(load)
 .notice__time {
   display: block;
   margin-top: 3px;
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 .notice-empty {
   padding: 18px 0;
 }
 
-.mastery-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.mastery-wrap > :deep(.base-chart) {
-  flex: 1;
-  min-width: 0;
-}
 .mastery-legend {
-  flex: 1;
-  min-width: 0;
   display: grid;
-  gap: 10px;
-  padding-right: 8px;
+  gap: 6px;
+  margin: 8px 4% 0;
 }
 .mastery-legend__item {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 .mastery-legend__dot {
@@ -599,10 +613,10 @@ onMounted(load)
   font-variant-numeric: tabular-nums;
 }
 .mastery-legend__pct {
-  width: 38px;
+  width: 54px;
   text-align: right;
-  font-size: 11.5px;
-  color: var(--muted-2);
+  font-size: 13px;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .mastery-delta {
@@ -613,9 +627,9 @@ onMounted(load)
   padding: 5px 9px;
   border-radius: 7px;
   width: fit-content;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 550;
-  color: #08795a;
+  color: var(--success);
   background: var(--success-soft);
 }
 .mastery-delta.is-down {
@@ -641,15 +655,15 @@ onMounted(load)
   border-radius: 5px;
   display: grid;
   place-items: center;
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 700;
   color: #b54708;
-  background: #fff4e5;
+  background: var(--warning-soft);
 }
 .weak__name {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 550;
   color: var(--ink-2);
   overflow: hidden;
@@ -657,7 +671,7 @@ onMounted(load)
   white-space: nowrap;
 }
 .weak__score {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -688,10 +702,10 @@ onMounted(load)
   transition: all 0.16s ease;
 }
 .quick:hover {
-  border-color: #cddcf8;
-  background: #f9fbff;
+  border-color: var(--brand-200);
+  background: var(--brand-50);
   transform: translateY(-2px);
-  box-shadow: 0 10px 22px -18px rgba(27, 49, 89, 0.5);
+  box-shadow: 0 10px 22px -18px rgba(88, 54, 23, 0.5);
 }
 .quick__icon {
   width: 32px;
@@ -706,11 +720,11 @@ onMounted(load)
   background: var(--brand-50);
 }
 .quick__icon--purple {
-  color: #6d4aff;
+  color: var(--purple);
   background: var(--purple-soft);
 }
 .quick__icon--success {
-  color: #0b8a64;
+  color: var(--success);
   background: var(--success-soft);
 }
 .quick__icon--warning {
@@ -718,12 +732,12 @@ onMounted(load)
   background: var(--warning-soft);
 }
 .quick__label {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
 }
 .quick__desc {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-2);
 }
 
@@ -740,20 +754,23 @@ onMounted(load)
   padding: 10px 0 18px;
 }
 
+@media (min-width: 1101px) and (max-height: 800px) {
+  .study-grid .card { padding: 14px 18px; }
+  .study-grid .card__head { margin-bottom: 10px; }
+  .task-list { gap: 8px; }
+  .task { padding: 7px 12px; }
+  .task__meta { margin-top: 2px; }
+  .mastery-legend { gap: 4px; margin-top: 0; }
+}
 @media (max-width: 1100px) {
-  .mastery-wrap {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .mastery-legend {
-    padding-right: 0;
-  }
+  .mastery-legend { margin: 10px auto; width: min(100%, 340px); }
 }
 @media (max-width: 640px) {
-  .quick-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .task__title { flex-wrap: wrap; }
+  .task__index { display: none; }
   .task {
+    gap: 6px;
+    padding: 10px;
     align-items: flex-start;
   }
 }

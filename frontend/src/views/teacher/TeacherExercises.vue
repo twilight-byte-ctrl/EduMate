@@ -4,6 +4,10 @@
       <template #tag>
         <el-tag effect="plain" round>共 {{ total }} 道题目</el-tag>
       </template>
+      <el-button @click="openImport">
+        <el-icon><Upload /></el-icon>
+        批量导入
+      </el-button>
       <el-button type="primary" @click="openCreate">
         <el-icon><Plus /></el-icon>
         新建题目
@@ -84,7 +88,7 @@
             <span class="muted">{{ formatDate(row.updatedAt, true) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="190" align="right">
+        <el-table-column label="操作" fixed="right" width="190" align="right">
           <template #default="{ row }">
             <el-button text type="primary" size="small" @click="openEdit(row)">编辑</el-button>
             <el-button
@@ -236,6 +240,61 @@
         <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="importVisible" title="批量导入题目" width="620px" :close-on-click-modal="false">
+      <el-alert type="info" :closable="false" class="import-alert">
+        <template #title>支持 .xlsx / .csv，首行为表头</template>
+        <p class="import-alert__text">
+          必填列：<strong>题干</strong>、<strong>答案</strong>；可选列：题型、选项、解析、难度、知识点编码、标题。
+          选项用 <code>A.内容|B.内容</code> 或 <code>A、内容;B、内容</code> 分隔；题目会导入到当前教师的授课课程。
+        </p>
+      </el-alert>
+
+      <div class="import-tools">
+        <el-button text type="primary" size="small" @click="downloadTemplate">
+          <el-icon><Download /></el-icon>
+          下载 CSV 模板
+        </el-button>
+      </div>
+
+      <el-upload
+        drag
+        :show-file-list="false"
+        :auto-upload="true"
+        :http-request="doImport"
+        accept=".xlsx,.xls,.csv"
+        :disabled="importing"
+      >
+        <el-icon class="import-upload__icon"><UploadFilled /></el-icon>
+        <div class="import-upload__text">
+          {{ importing ? '正在上传并解析…' : '将文件拖到此处，或点击选择文件' }}
+        </div>
+      </el-upload>
+
+      <div v-if="importResult" class="import-result">
+        <div class="import-result__summary">
+          <span>共 {{ importResult.total }} 行</span>
+          <span class="is-ok">成功 {{ importResult.success }}</span>
+          <span class="is-bad">失败 {{ importResult.failed }}</span>
+        </div>
+        <el-table
+          v-if="importResult.errors?.length"
+          :data="importResult.errors"
+          size="small"
+          max-height="200"
+          stripe
+        >
+          <el-table-column prop="row" label="行号" width="80" />
+          <el-table-column prop="message" label="失败原因" />
+        </el-table>
+        <p v-else class="import-result__ok">全部导入成功，可关闭窗口查看题库。</p>
+      </div>
+
+      <template #footer>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button v-if="importResult?.success" type="primary" @click="finishImport">查看导入结果</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -246,6 +305,7 @@ import {
   createTeacherExercise,
   deleteTeacherExercise,
   fetchTeacherExercises,
+  importTeacherExercises,
   updateTeacherExercise
 } from '@/api/teacher'
 import { fetchKnowledgePoints } from '@/api/meta'
@@ -274,6 +334,10 @@ const editingId = ref(null)
 const saving = ref(false)
 const formRef = ref(null)
 const multiAnswer = ref([])
+
+const importVisible = ref(false)
+const importing = ref(false)
+const importResult = ref(null)
 
 const form = reactive({
   type: 'SINGLE',
@@ -542,6 +606,67 @@ async function remove(row) {
   }
 }
 
+function openImport() {
+  importResult.value = null
+  importing.value = false
+  importVisible.value = true
+}
+
+async function doImport(options) {
+  const file = options?.file
+  if (!file) return
+  importing.value = true
+  importResult.value = null
+  try {
+    const data = await importTeacherExercises(file)
+    importResult.value = {
+      total: Number(data?.total ?? 0),
+      success: Number(data?.success ?? 0),
+      failed: Number(data?.failed ?? 0),
+      errors: toList(data?.errors)
+    }
+    if (importResult.value.success > 0) {
+      ElMessage.success(`已导入 ${importResult.value.success} 道题目`)
+      load()
+    }
+    if (importResult.value.failed > 0) {
+      ElMessage.warning(`${importResult.value.failed} 行未导入，请查看失败原因`)
+    }
+  } catch {
+    importResult.value = null
+  } finally {
+    importing.value = false
+  }
+}
+
+function finishImport() {
+  importVisible.value = false
+  loadKnowledgePoints()
+  reload()
+}
+
+function downloadTemplate() {
+  const headers = ['题干', '题型', '选项', '答案', '解析', '难度', '知识点编码']
+  const sample = [
+    '下列关于栈的特性描述正确的是',
+    'SINGLE',
+    'A.先进先出|B.后进先出|C.可以随机访问|D.只能在队尾插入',
+    'B',
+    '栈是后进先出（LIFO）结构。',
+    '0.35',
+    'DS-02'
+  ]
+  const escape = (value) => `"${String(value).replaceAll('"', '""')}"`
+  const csv = '\uFEFF' + [headers, sample].map((row) => row.map(escape).join(',')).join('\r\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = '题目导入模板.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 onMounted(() => {
   loadKnowledgePoints()
   load()
@@ -572,7 +697,7 @@ onMounted(() => {
   margin-bottom: 5px;
 }
 .stem-cell__text {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.65;
   color: var(--ink-2);
   display: -webkit-box;
@@ -586,7 +711,7 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 .chip--muted {
-  background: #f2f4f8;
+  background: var(--bg);
   color: var(--muted);
 }
 .table-card__footer {
@@ -623,7 +748,7 @@ onMounted(() => {
   border-radius: 6px;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--brand);
   background: var(--brand-soft);
@@ -648,7 +773,7 @@ onMounted(() => {
   flex: 1;
 }
 .difficulty-editor__value {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
   min-width: 92px;
   text-align: right;
@@ -657,6 +782,62 @@ onMounted(() => {
   max-height: 64vh;
   overflow-y: auto;
   padding-bottom: 4px;
+}
+.import-alert {
+  margin-bottom: 12px;
+}
+.import-alert__text {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+.import-alert__text code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(225, 94, 23, 0.08);
+  color: var(--brand);
+  font-size: 13px;
+}
+.import-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.import-upload__icon {
+  font-size: 34px;
+  color: var(--brand);
+  margin-bottom: 6px;
+}
+.import-upload__text {
+  font-size: 13px;
+  color: var(--muted);
+}
+.import-result {
+  margin-top: 14px;
+}
+.import-result__summary {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--muted);
+}
+.import-result__summary .is-ok {
+  color: var(--success);
+  font-weight: 600;
+}
+.import-result__summary .is-bad {
+  color: var(--danger);
+  font-weight: 600;
+}
+.import-result__ok {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--success);
 }
 @media (max-width: 900px) {
   .form-row {

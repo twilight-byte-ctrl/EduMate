@@ -30,9 +30,11 @@ public class ExerciseController {
                                       @RequestParam(required = false) String type,
                                       @RequestParam(required = false) String keyword,
                                       @RequestParam(required = false) Boolean onlyNew,
+                                      @RequestParam(required = false) Long courseId,
                                       @RequestParam(defaultValue = "1") int page,
                                       @RequestParam(defaultValue = "10") int size) {
-        return ApiResult.ok(exerciseService.list(guard.currentStudentId(), kpId, difficulty, type, keyword, onlyNew, page, size));
+        return ApiResult.ok(exerciseService.list(guard.currentStudentId(), kpId, difficulty, type, keyword, onlyNew,
+                courseId, page, size));
     }
 
     @GetMapping("/{exerciseId}")

@@ -1,4 +1,4 @@
-﻿// 端到端接口冒烟测试：node .tools/smoke.mjs [baseUrl]
+// 端到端接口冒烟测试：node .tools/smoke.mjs [baseUrl]
 const base = process.argv[2] || 'http://127.0.0.1:18080';
 const results = [];
 async function call(method, path, { token, body, raw } = {}) {
@@ -54,7 +54,11 @@ async function main() {
   const cls = classes[0];
   await check('teacher.dashboard', async () => { const d = await call(`GET`, `/api/teacher/dashboard?classId=${cls.id}`, { token: tt }); return `students=${d.studentCount} avg=${d.avgMastery} median=${d.medianMastery} dist=${d.distribution.length}`; });
   await check('teacher.kps', async () => { const d = await call('GET', `/api/teacher/dashboard/knowledge-points?classId=${cls.id}`, { token: tt }); return `kps=${d.items ? d.items.length : d.knowledgePoints ? d.knowledgePoints.length : '?'}`; });
-  await check('teacher.students', async () => { const d = await call('GET', `/api/teacher/dashboard/students?classId=${cls.id}`, { token: tt }); return `rows=${d.length}`; });
+  await check('teacher.students', async () => {
+    const d = await call('GET', `/api/teacher/dashboard/students?classId=${cls.id}`, { token: tt });
+    if (!Array.isArray(d.list) || !d.list.length || !(d.total >= d.list.length)) throw new Error('学生分页数据异常');
+    return `rows=${d.list.length} total=${d.total}`;
+  });
   await check('teacher.warnings', async () => { const d = await call('GET', `/api/teacher/warnings?page=1&size=5`, { token: tt }); return `total=${d.total} first=${d.items[0] ? d.items[0].level : '-'}`; });
   await check('teacher.warningRules', async () => { const d = await call('GET', `/api/teacher/warning-rules?classId=${cls.id}`, { token: tt }); return JSON.stringify(d); });
   const kps = await call('GET', `/api/meta/knowledge-points?courseId=${cls.courseId}`, { token: tt });

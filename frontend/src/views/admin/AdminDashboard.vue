@@ -1,30 +1,21 @@
 <template>
   <div class="page admin-dashboard">
-    <PageHeader title="管理总览" subtitle="平台运行数据与关键指标一览">
-      <template #tag>
-        <el-tag effect="plain" round>{{ today }}</el-tag>
-      </template>
+    <PageHeader campus title="平台总览" :subtitle="today + ' · 平台运行与教学数据'">
+      <el-button type="primary" @click="router.push('/admin/reports')">
+        <el-icon><Download /></el-icon>报表导出
+      </el-button>
       <el-button :loading="loading" @click="load">
-        <el-icon><Refresh /></el-icon>
-        刷新数据
+        <el-icon><Refresh /></el-icon>刷新数据
       </el-button>
     </PageHeader>
 
     <div class="stat-grid">
-      <div v-for="card in statCards" :key="card.key" class="stat-card" :class="`stat-card--${card.tone}`">
-        <div class="stat-card__icon">
-          <el-icon :size="18"><component :is="card.icon" /></el-icon>
-        </div>
-        <div class="stat-card__body">
-          <p class="stat-card__label">{{ card.label }}</p>
-          <strong class="stat-card__value">{{ formatNumber(card.value) }}</strong>
-          <span class="stat-card__hint">{{ card.hint }}</span>
-        </div>
-      </div>
+      <StatCard v-for="card in statCards" :key="card.key"
+        :label="card.label" :value="overview[card.key]" :icon="card.icon" :tone="card.tone" />
     </div>
 
     <div class="dashboard-grid">
-      <section class="card chart-card">
+      <section v-if="trend.length" class="card chart-card">
         <div class="card-head">
           <div>
             <h3 class="card-title">近 7 天活跃趋势</h3>
@@ -33,9 +24,32 @@
           <el-tag size="small" effect="plain" round>近 7 天</el-tag>
         </div>
         <BaseChart :option="trendOption" height="260px" />
-        <p v-if="!trend.length" class="chart-note">
-          暂无趋势数据：后端 <code>/admin/overview</code> 需返回 <code>trend</code> 字段（日期 / 活跃用户 / 作答量）。
-        </p>
+      </section>
+      <section v-else class="card card--pad">
+        <div class="card__head">
+          <div>
+            <h3 class="card__title">教学活动</h3>
+            <p class="card__sub">平台累计作答、答疑与当前预警</p>
+          </div>
+          <el-button text type="primary" @click="router.push('/admin/audit')">
+            审计日志 <el-icon><ArrowRight /></el-icon>
+          </el-button>
+        </div>
+        <div class="activity">
+          <div v-for="item in activity" :key="item.key">
+            <span>{{ item.label }}</span>
+            <strong>{{ formatNumber(overview[item.key]) }}</strong>
+          </div>
+        </div>
+        <h3 class="recent-title">最近操作</h3>
+        <ul v-if="overview.recentAudit?.length" class="status-list">
+          <li v-for="log in overview.recentAudit.slice(0, 4)" :key="log.id">
+            <strong>{{ auditActor(log) }}</strong>
+            <span>{{ actionMeta(log.action).label }}</span>
+            <time class="muted">{{ formatDate(log.createdAt, true) }}</time>
+          </li>
+        </ul>
+        <p v-else class="muted">暂无操作记录</p>
       </section>
 
       <section class="card status-card">
@@ -48,25 +62,25 @@
         <ul class="status-list">
           <li>
             <span class="status-list__label">当前模型</span>
-            <span class="status-list__value">{{ overview.activeModel || '未配置' }}</span>
+            <span class="status-list__value">{{ overview.model?.version || overview.activeModel || '未配置' }}</span>
           </li>
           <li>
             <span class="status-list__label">数据质量评分</span>
             <span class="status-list__value">
-              {{ overview.dataQualityScore != null ? `${Number(overview.dataQualityScore).toFixed(1)} 分` : '—' }}
+              {{ qualityScore != null ? qualityScore + ' 分' : '待检测' }}
             </span>
           </li>
           <li>
             <span class="status-list__label">最近 ETL</span>
-            <span class="status-list__value">{{ overview.lastEtlAt ? formatDate(overview.lastEtlAt, true) : '尚未运行' }}</span>
+            <span class="status-list__value">{{ lastEtlAt ? formatDate(lastEtlAt, true) : '尚未运行' }}</span>
           </li>
           <li>
             <span class="status-list__label">知识库条目</span>
-            <span class="status-list__value">{{ formatNumber(overview.knowledgePoints) }}</span>
+            <span class="status-list__value">{{ formatNumber(overview.kbChunks) }}</span>
           </li>
           <li>
-            <span class="status-list__label">累计答疑</span>
-            <span class="status-list__value">{{ formatNumber(overview.qaCount) }}</span>
+            <span class="status-list__label">知识点数量</span>
+            <span class="status-list__value">{{ formatNumber(overview.knowledgePoints) }}</span>
           </li>
         </ul>
         <div class="status-actions">
@@ -79,8 +93,7 @@
     <section class="card todo-card">
       <div class="card-head">
         <div>
-          <h3 class="card-title">待处理事项</h3>
-          <p class="card-sub">建议优先处理以下平台事务</p>
+          <h3 class="card-title">管理快捷入口</h3>
         </div>
       </div>
       <div class="todo-list">
@@ -102,6 +115,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchOverview } from '@/api/admin'
 import { formatDate, formatNumber, toList } from '@/utils/format'
+import { actionMeta } from '@/utils/audit'
+import StatCard from '@/components/StatCard.vue'
 import BaseChart from '@/components/BaseChart.vue'
 import PageHeader from '@/components/PageHeader.vue'
 
@@ -112,14 +127,33 @@ const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '
 
 const trend = computed(() => toList(overview.value.trend))
 
-const statCards = computed(() => [
-  { key: 'users', label: '用户总数', value: overview.value.users, hint: '全平台账号', tone: 'blue' },
-  { key: 'students', label: '学生人数', value: overview.value.students, hint: '在读学生', tone: 'teal' },
-  { key: 'teachers', label: '教师人数', value: overview.value.teachers, hint: '授课教师', tone: 'purple' },
-  { key: 'courses', label: '课程数量', value: overview.value.courses, hint: '已建课程', tone: 'orange' },
-  { key: 'classes', label: '班级数量', value: overview.value.classes, hint: '教学班级', tone: 'blue' },
-  { key: 'exercises', label: '题目总量', value: overview.value.exercises, hint: '题库沉淀', tone: 'teal' }
-])
+function auditActor(log) {
+  if (log.username && log.username !== 'anonymous') return log.username
+  if (log.action === 'LOGIN' && /^app_user:\d+$/.test(log.target)) {
+    return '账号 #' + log.target.split(':')[1]
+  }
+  return '未记录账号'
+}
+
+const statCards = [
+  { key: 'users', label: '用户总数', icon: 'User', tone: 'brand' },
+  { key: 'students', label: '学生人数', icon: 'Reading', tone: 'success' },
+  { key: 'teachers', label: '教师人数', icon: 'DataBoard', tone: 'purple' },
+  { key: 'courses', label: '课程数量', icon: 'Collection', tone: 'warning' },
+  { key: 'classes', label: '班级数量', icon: 'School', tone: 'brand' },
+  { key: 'exercises', label: '题目总量', icon: 'EditPen', tone: 'success' }
+]
+const activity = [
+  { key: 'answers', label: '累计作答' },
+  { key: 'qaCount', label: '累计答疑' },
+  { key: 'warnings', label: '未解除预警' }
+]
+const qualityScore = computed(() => {
+  const quality = overview.value.dataQuality
+  if (!quality?.batchNo || quality.qualityScore == null) return overview.value.dataQualityScore
+  return Number((quality.qualityScore * 100).toFixed(1))
+})
+const lastEtlAt = computed(() => overview.value.dataQuality?.createdAt || overview.value.lastEtlAt)
 
 const trendOption = computed(() => {
   const labels = trend.value.map((item) => String(item.date || '').slice(5))
@@ -127,11 +161,11 @@ const trendOption = computed(() => {
   const answers = trend.value.map((item) => Number(item.answers ?? item.answerCount ?? 0))
   return {
     tooltip: { trigger: 'axis' },
-    legend: { right: 0, top: 0, itemWidth: 8, itemHeight: 8, textStyle: { color: '#5b6b82', fontSize: 11 } },
+    legend: { right: 0, top: 0, itemWidth: 8, itemHeight: 8, textStyle: { color: '#706357', fontSize: 13 } },
     grid: { left: 8, right: 12, top: 36, bottom: 4, containLabel: true },
     xAxis: { type: 'category', data: labels, axisTick: { show: false } },
     yAxis: [
-      { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#e6ebf3' } } },
+      { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: '#ece4d8' } } },
       { type: 'value', splitLine: { show: false } }
     ],
     series: [
@@ -142,8 +176,8 @@ const trendOption = computed(() => {
         data: active,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { width: 2.5, color: '#2f6feb' },
-        itemStyle: { color: '#2f6feb' },
+        lineStyle: { width: 2.5, color: '#e26925' },
+        itemStyle: { color: '#e26925' },
         areaStyle: {
           color: {
             type: 'linear',
@@ -152,8 +186,8 @@ const trendOption = computed(() => {
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(47,111,235,0.18)' },
-              { offset: 1, color: 'rgba(47,111,235,0)' }
+              { offset: 0, color: 'rgba(225, 94, 23,0.18)' },
+              { offset: 1, color: 'rgba(225, 94, 23,0)' }
             ]
           }
         }
@@ -163,7 +197,7 @@ const trendOption = computed(() => {
         type: 'bar',
         yAxisIndex: 1,
         barWidth: 10,
-        itemStyle: { color: 'rgba(23,162,184,0.45)', borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: 'rgba(39,138,109,0.45)', borderRadius: [3, 3, 0, 0] },
         data: answers
       }
     ]
@@ -172,7 +206,7 @@ const trendOption = computed(() => {
 
 const todoItems = computed(() => {
   const items = []
-  const quality = Number(overview.value.dataQualityScore ?? 100)
+  const quality = Number(qualityScore.value ?? 100)
   if (quality < 90) {
     items.push({
       title: '数据质量待优化',
@@ -197,11 +231,11 @@ const todoItems = computed(() => {
     tone: 'info'
   })
   items.push({
-    title: '关注学业预警学生',
-    desc: '查看教师侧预警清单，必要时介入跟进。',
-    action: '查看预警',
-    to: '/teacher/warnings',
-    tone: 'danger'
+    title: '汇总学业预警',
+    desc: '导出预警记录，查看各班级的处理进度。',
+    action: '报表导出',
+    to: '/admin/reports',
+    tone: 'warning'
   })
   return items
 })
@@ -227,60 +261,36 @@ onMounted(load)
   gap: 12px;
   margin-bottom: 14px;
 }
-.stat-card {
-  display: flex;
-  gap: 10px;
-  padding: 14px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-card);
-}
-.stat-card__icon {
-  flex: none;
+.stat-grid :deep(.stat-card__icon) {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  top: 12px;
+  right: 12px;
+  border-radius: 10px;
+}
+.activity {
   display: grid;
-  place-items: center;
-  color: var(--brand);
-  background: var(--brand-soft);
-}
-.stat-card--teal .stat-card__icon {
-  color: var(--teal);
-  background: var(--teal-soft);
-}
-.stat-card--purple .stat-card__icon {
-  color: #7b61ff;
-  background: #f0edff;
-}
-.stat-card--orange .stat-card__icon {
-  color: #d9822b;
-  background: #fdf1e2;
-}
-.stat-card__body {
-  min-width: 0;
-}
-.stat-card__label {
-  font-size: 11.5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 16px 0;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  text-align: center;
+  font-size: 14px;
   color: var(--muted);
-  white-space: nowrap;
 }
-.stat-card__value {
+.activity > div + div { border-left: 1px solid var(--line); }
+.activity strong {
   display: block;
-  margin: 2px 0;
-  font-size: 21px;
-  font-weight: 750;
+  font-size: 26px;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.stat-card__hint {
-  font-size: 11px;
-  color: var(--muted);
-}
+.activity > div:last-child strong { color: var(--danger); }
+.recent-title { font-size: 16px; margin: 14px 0 4px; }
+.status-list time { margin-left: auto; }
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr);
   gap: 14px;
   margin-bottom: 14px;
 }
@@ -295,25 +305,14 @@ onMounted(load)
   margin-bottom: 10px;
 }
 .card-title {
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--ink);
 }
 .card-sub {
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--muted);
-}
-.chart-note {
-  margin-top: 6px;
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.6;
-}
-.chart-note code {
-  background: #f2f5fa;
-  padding: 1px 5px;
-  border-radius: 4px;
 }
 .status-card {
   padding: 16px 18px;
@@ -329,7 +328,7 @@ onMounted(load)
   gap: 10px;
   padding: 8px 0;
   border-bottom: 1px dashed var(--line);
-  font-size: 12.5px;
+  font-size: 14px;
 }
 .status-list li:last-child {
   border-bottom: none;
@@ -382,24 +381,29 @@ onMounted(load)
   min-width: 0;
 }
 .todo-item__title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
 }
 .todo-item__desc {
-  font-size: 11.5px;
+  font-size: 14px;
   color: var(--muted);
   margin-top: 2px;
 }
-@media (max-width: 1280px) {
+@media (max-width: 1170px) {
   .stat-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+@media (max-width: 900px) {
   .dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 640px) {
+  .activity { font-size: 13px; }
+  .activity strong { font-size: 20px; }
+  .status-list li { flex-wrap: wrap; }
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

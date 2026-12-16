@@ -41,7 +41,7 @@
         "--server.port=8081"
       ],
       "env": {
-        "APP_DATA_DIR": "${workspaceFolder}/data",
+        "APP_DATA_DIR": "${workspaceFolder}/.run/data-vscode-mysql",
         "SPRING_DATASOURCE_URL": "jdbc:mysql://127.0.0.1:3306/edumate?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false",
         "SPRING_DATASOURCE_USERNAME": "edumate",
         "SPRING_DATASOURCE_PASSWORD": "edumate",
