@@ -69,9 +69,24 @@ public class AnswerController {
             throw BizException.badRequest(ErrorCodes.ANSWER_INVALID, "exerciseId 不能为空");
         }
         Object raw = body.get("answer");
-        String answer = raw == null ? "" : String.valueOf(raw);
+        String answer = raw == null ? "" : toAnswerText(raw);
         Integer duration = body.get("durationSec") instanceof Number n ? n.intValue() : null;
         return ApiResult.ok(answerService.submit(guard.currentStudentId(), exerciseId, answer, duration));
+    }
+
+    /** 多选题前端提交的是数组（如 ["A","C"]），统一拼成 "A,C" 交给判分逻辑；其它题型原样转字符串。 */
+    private String toAnswerText(Object raw) {
+        if (raw instanceof java.util.Collection<?> list) {
+            return list.stream().map(item -> item == null ? "" : String.valueOf(item))
+                    .filter(s -> !s.isBlank())
+                    .collect(java.util.stream.Collectors.joining(","));
+        }
+        if (raw instanceof Object[] array) {
+            return java.util.Arrays.stream(array).map(item -> item == null ? "" : String.valueOf(item))
+                    .filter(s -> !s.isBlank())
+                    .collect(java.util.stream.Collectors.joining(","));
+        }
+        return String.valueOf(raw);
     }
 
     @GetMapping("/answers/history")

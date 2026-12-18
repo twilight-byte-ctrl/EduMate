@@ -56,7 +56,7 @@
                 v-for="option in normalizedOptions"
                 :key="option.key"
                 class="ex-option"
-                :class="{ 'is-selected': answer.includes(option.key) }"
+                :class="{ 'is-selected': selectedKeys.includes(option.key) }"
               >
                 <el-checkbox :value="option.key" class="ex-option__radio">
                   <span class="ex-option__key">{{ option.key }}</span>
@@ -217,6 +217,8 @@ let startedAt = 0
 
 const exercise = computed(() => current.value || props.exercise)
 
+const selectedKeys = computed(() => (Array.isArray(answer.value) ? answer.value : []))
+
 const normalizedOptions = computed(() => {
   const raw = exercise.value?.options || []
   if (raw.length) {
@@ -257,7 +259,8 @@ function stopTimer() {
 }
 
 function resetState() {
-  answer.value = ''
+  // 多选题的 v-model 必须是数组，单选/判断/填空是字符串；若类型不匹配，el-checkbox-group 会静默不响应点击。
+  answer.value = exercise.value?.type === 'MULTIPLE' ? [] : ''
   result.value = null
   hintText.value = ''
   showHint.value = false
@@ -267,12 +270,13 @@ function resetState() {
 
 async function openExercise(id) {
   loading.value = true
-  resetState()
   try {
     current.value = await fetchExercise(id)
+    resetState()
     startTimer()
   } catch {
     current.value = null
+    resetState()
   } finally {
     loading.value = false
   }

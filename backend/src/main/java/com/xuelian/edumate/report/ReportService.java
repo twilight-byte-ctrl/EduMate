@@ -105,6 +105,7 @@ public class ReportService {
         }
 
         List<Map<String, Object>> daily = new ArrayList<>();
+        Double lastMastery = null;
         for (int i = 0; i < days; i++) {
             LocalDate day = fromDate.plusDays(i);
             String code = day.toString();
@@ -119,7 +120,16 @@ public class ReportService {
             point.put("correct", dayCorrect);
             point.put("accuracy", dayAnswers == 0 ? null : round(dayCorrect * 1.0 / dayAnswers));
             point.put("studyMinutes", Math.round(sec / 60.0));
-            point.put("mastery", masteryByDay.get(code));
+            // 当日快照要等夜间 ETL 落库；当天/当天前一日往往还没有快照，若直接给 null，前端折线会在这里断掉。
+            // 用「最近一次已知快照」向后填充（LOCF），并标记 masteryEstimated 让前端能说明这是沿用值。
+            Double dayMastery = masteryByDay.get(code);
+            if (dayMastery != null) {
+                lastMastery = dayMastery;
+            } else if (lastMastery != null) {
+                dayMastery = lastMastery;
+                point.put("masteryEstimated", true);
+            }
+            point.put("mastery", dayMastery);
             daily.add(point);
         }
 

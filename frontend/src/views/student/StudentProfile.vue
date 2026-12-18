@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="page profile">
     <PageHeader
       title="学习画像"
@@ -83,6 +83,10 @@
             <span class="legend__item"><i style="background: #268c72"></i>正确率</span>
             <span class="legend__item"><i style="background: #efcba2"></i>作答量</span>
           </div>
+        </div>
+        <div v-if="trendDelta" class="trend-delta" :class="trendDelta.delta >= 0 ? 'is-up' : 'is-down'">
+          较期初 {{ trendDelta.delta >= 0 ? '+' : '' }}{{ trendDelta.delta }}pt
+          <em>{{ trendDelta.from }} → {{ trendDelta.to }}</em>
         </div>
         <BaseChart v-if="trend.length" :option="trendOption" :height="288" />
         <EmptyState v-else compact title="暂无趋势数据" description="完成几次练习后即可生成趋势曲线。" />
@@ -223,6 +227,37 @@ const groups = computed(() =>
   }))
 )
 const trend = computed(() => toList(profile.value?.trend))
+const trendPoints = computed(() =>
+  trend.value.filter((t) => typeof t.mastery === 'number' && !Number.isNaN(t.mastery))
+)
+
+// 掌握度日间波动通常只有 1~2 个百分点，y 轴写死 0~100 会把曲线压成一条直线，故按数据区间缩放（与教师端看板口径一致）。
+const trendAxis = computed(() => {
+  const values = trendPoints.value.map((t) => t.mastery * 100)
+  if (!values.length) return { min: 0, max: 100 }
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const pad = Math.max(3, (max - min) * 0.35)
+  return {
+    min: Math.max(0, Math.floor(min - pad)),
+    max: Math.min(100, Math.ceil(max + pad))
+  }
+})
+
+const trendDelta = computed(() => {
+  const points = trendPoints.value
+  if (points.length < 2) return null
+  const first = points[0]
+  const last = points[points.length - 1]
+  const delta = Math.round((last.mastery - first.mastery) * 1000) / 10
+  return {
+    delta,
+    days: points.length,
+    from: String(first.date || '').slice(5),
+    to: String(last.date || '').slice(5)
+  }
+})
+
 const errorTags = computed(() => toList(profile.value?.errorTags).slice(0, 12))
 const trendBasis = computed(() => {
   const estimated = trend.value.some((t) => t.estimated)
@@ -276,6 +311,7 @@ const trendOption = computed(() => {
       name: '掌握度',
       type: 'line',
       smooth: true,
+      connectNulls: true,
       symbol: 'circle',
       symbolSize: 5,
       data: mastery,
@@ -298,7 +334,7 @@ const trendOption = computed(() => {
     {
       name: '作答量',
       type: 'bar',
-      yAxisIndex: 1,
+      yAxisIndex: 2,
       barWidth: 9,
       data: answers,
       itemStyle: { color: '#efcba2', borderRadius: [3, 3, 0, 0] }
@@ -308,7 +344,9 @@ const trendOption = computed(() => {
     series.splice(1, 0, {
       name: '正确率',
       type: 'line',
+      yAxisIndex: 1,
       smooth: true,
+      connectNulls: true,
       symbol: 'none',
       data: trend.value.map((t) => Math.round(Number(t.accuracy || 0) * 1000) / 10),
       lineStyle: { width: 1.8, color: '#268c72', type: 'dashed' },
@@ -317,7 +355,18 @@ const trendOption = computed(() => {
   }
   return {
     grid: { left: 44, right: 44, top: 18, bottom: 26 },
-    tooltip: { trigger: 'axis' },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (items) => {
+        if (!items?.length) return ''
+        const rows = items.map((item) => {
+          const unit = item.seriesName === '作答量' ? ' 题' : '%'
+          const value = item.value == null ? '—' : item.value
+          return `${item.marker}${item.seriesName}：${value}${value === '—' ? '' : unit}`
+        })
+        return `${items[0].axisValue}<br/>${rows.join('<br/>')}`
+      }
+    },
     xAxis: {
       type: 'category',
       data: dates,
@@ -328,10 +377,18 @@ const trendOption = computed(() => {
     yAxis: [
       {
         type: 'value',
-        min: 0,
-        max: 100,
+        name: '掌握度',
+        nameTextStyle: { color: '#9a8b7a', fontSize: 11.5, padding: [0, 0, 0, 6] },
+        min: trendAxis.value.min,
+        max: trendAxis.value.max,
         axisLabel: { formatter: '{value}%', color: '#706357', fontSize: 13 },
         splitLine: { lineStyle: { color: '#f3ede4' } }
+      },
+      {
+        type: 'value',
+        min: 0,
+        max: 100,
+        show: false
       },
       {
         type: 'value',
@@ -379,6 +436,29 @@ watch(courseId, load)
   width: 8px;
   height: 8px;
   border-radius: 2px;
+}
+.trend-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.trend-delta em {
+  font-style: normal;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.trend-delta.is-up {
+  color: #177a5c;
+  background: rgba(38, 140, 114, 0.12);
+}
+.trend-delta.is-down {
+  color: #b4453a;
+  background: rgba(239, 77, 77, 0.12);
 }
 .tag-cloud {
   display: flex;

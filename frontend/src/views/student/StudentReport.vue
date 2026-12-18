@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="page report">
     <PageHeader title="学习报告" subtitle="回顾阶段学习表现，找到下一阶段最值得投入的方向">
       <template #tag>
@@ -50,16 +50,29 @@
     </div>
 
     <div class="grid grid-2-1">
-      <section class="card card--pad" v-loading="loading">
-        <div class="card__head">
-          <div>
-            <h3 class="card__title">{{ period === 'week' ? '近 7 天掌握度变化' : '近 30 天掌握度变化' }}</h3>
-            <p class="card__sub">掌握度与每日作答量</p>
+      <div class="trend-stack">
+        <section class="card card--pad" v-loading="loading">
+          <div class="card__head">
+            <div>
+              <h3 class="card__title">{{ period === 'week' ? '近 7 天掌握度变化' : '近 30 天掌握度变化' }}</h3>
+              <p class="card__sub">掌握度折线 · 纵轴按数据区间自适应，日间波动更易看清</p>
+            </div>
           </div>
-        </div>
-        <BaseChart v-if="trend.length" :option="trendOption" :height="300" />
-        <EmptyState v-else compact title="暂无趋势数据" description="完成练习后即可生成本阶段趋势。" />
-      </section>
+          <BaseChart v-if="trend.length" :option="trendOption" :height="240" />
+          <EmptyState v-else compact title="暂无趋势数据" description="完成练习后即可生成本阶段趋势。" />
+        </section>
+
+        <section class="card card--pad" v-loading="loading">
+          <div class="card__head">
+            <div>
+              <h3 class="card__title">{{ period === 'week' ? '近 7 天每日作答量' : '近 30 天每日作答量' }}</h3>
+              <p class="card__sub">柱高为当天提交题数，与掌握度折线分开看，避免两条不同量纲的线互相干扰</p>
+            </div>
+          </div>
+          <BaseChart v-if="trend.length" :option="answersOption" :height="200" />
+          <EmptyState v-else compact title="暂无作答数据" description="完成练习后即可生成每日作答量。" />
+        </section>
+      </div>
 
       <section class="card card--pad advice" v-loading="loading">
         <div class="card__head">
@@ -263,6 +276,21 @@ const trend = computed(() => {
   return toList(profile.value?.trend).slice(period.value === 'week' ? -7 : -14)
 })
 
+// 掌握度日间波动通常只有 1~2 个百分点，y 轴写死 0~100 会把曲线压成一条直线，故按数据区间缩放（与教师端看板、学生画像页口径一致）。
+const trendAxis = computed(() => {
+  const values = trend.value
+    .map((t) => (t.mastery == null ? null : toRatio(t.mastery) * 100))
+    .filter((v) => typeof v === 'number' && !Number.isNaN(v))
+  if (!values.length) return { min: 0, max: 100 }
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const pad = Math.max(3, (max - min) * 0.35)
+  return {
+    min: Math.max(0, Math.floor(min - pad)),
+    max: Math.min(100, Math.ceil(max + pad))
+  }
+})
+
 const weakKps = computed(() => {
   const fromReport = toList(report.value?.weakKps || report.value?.weakKnowledgePoints)
   if (fromReport.length) {
@@ -315,35 +343,37 @@ const radarKps = computed(() =>
 const trendOption = computed(() => {
   const list = trend.value
   return {
-    legend: { top: 0, right: 12, textStyle: { color: '#706357', fontSize: 13 } },
-    grid: { left: 52, right: 42, top: 40, bottom: 28 },
-    tooltip: { trigger: 'axis' },
+    grid: { left: 52, right: 24, top: 18, bottom: 28 },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (items) => {
+        if (!items?.length) return ''
+        const item = items[0]
+        const index = items[0].dataIndex
+        const estimated = trend.value[index]?.masteryEstimated
+        const value = item.value == null ? '暂无' : `${item.value}%`
+        return `${item.axisValue}<br/>${item.marker}掌握度：${value}${estimated ? '<br/><span style="color:#9a8b7a">当日无快照，沿用最近一次快照</span>' : ''}`
+      }
+    },
     xAxis: {
       type: 'category',
       data: list.map((t) => String(t.date || '').replace(/^\d{4}-/, '')),
       axisLine: { lineStyle: { color: '#ece4d8' } },
       axisLabel: { color: '#706357', fontSize: 13 }
     },
-    yAxis: [
-      {
-        type: 'value',
-        min: 0,
-        max: 100,
-        axisLabel: { formatter: '{value}%', color: '#706357', fontSize: 13 },
-        splitLine: { lineStyle: { color: '#f3ede4' } }
-      },
-      {
-        type: 'value',
-        minInterval: 1,
-        axisLabel: { color: '#706357', fontSize: 13 },
-        splitLine: { show: false }
-      }
-    ],
+    yAxis: {
+      type: 'value',
+      min: trendAxis.value.min,
+      max: trendAxis.value.max,
+      axisLabel: { formatter: '{value}%', color: '#706357', fontSize: 13 },
+      splitLine: { lineStyle: { color: '#f3ede4' } }
+    },
     series: [
       {
         name: '掌握度',
         type: 'line',
         smooth: true,
+        connectNulls: true,
         symbol: 'circle',
         symbolSize: 5,
         data: list.map((t) => t.mastery == null ? null : Math.round(toRatio(t.mastery) * 1000) / 10),
@@ -362,12 +392,43 @@ const trendOption = computed(() => {
             ]
           }
         }
-      },
+      }
+    ]
+  }
+})
+
+const answersOption = computed(() => {
+  const list = trend.value
+  return {
+    grid: { left: 44, right: 24, top: 18, bottom: 28 },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (items) => {
+        if (!items?.length) return ''
+        const item = items[0]
+        const point = trend.value[item.dataIndex] || {}
+        const right = point.correct != null ? `，答对 ${point.correct} 题` : ''
+        return `${item.axisValue}<br/>${item.marker}作答量：${item.value ?? 0} 题${right}`
+      }
+    },
+    xAxis: {
+      type: 'category',
+      data: list.map((t) => String(t.date || '').replace(/^\d{4}-/, '')),
+      axisLine: { lineStyle: { color: '#ece4d8' } },
+      axisLabel: { color: '#706357', fontSize: 13 }
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisLabel: { color: '#706357', fontSize: 13 },
+      splitLine: { lineStyle: { color: '#f3ede4' } }
+    },
+    series: [
       {
         name: '作答量',
         type: 'bar',
-        yAxisIndex: 1,
-        barWidth: 10,
+        barMaxWidth: 26,
         data: list.map((t) => Number(t.answers || 0)),
         itemStyle: { color: '#79bba8', borderRadius: [3, 3, 0, 0] }
       }
@@ -433,6 +494,11 @@ watch(courseId, load)
 <style scoped>
 .report .stat-grid {
   margin-bottom: 16px;
+}
+.trend-stack {
+  display: grid;
+  gap: 16px;
+  align-content: start;
 }
 .advice__icon {
   margin-right: 3px;
